@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg';
 import pool from '../db/database.js';
 import type { NewRentalRecord, UpdateRentalData, RentalsFilter } from '../schemas/rentals.schema.js';
-import { fi } from 'zod/locales';
 
 export async function getRentals(filters: RentalsFilter) {
     const conditions: string[] = [];
@@ -170,6 +169,64 @@ export async function getUserRentalById(rental_id: number, user_id: number) {
     return getRentalById(rental_id, user_id);
 }
 
+export async function getUserRentalByIdForPayment(client: PoolClient, rental_id: number, user_id: number) {
+    let query = `
+        SELECT 
+            r.rental_id,
+            r.start_date,
+            r.end_date,
+            r.created_at,
+            r.total_price,
+            rs.name AS status_name,
+            rs.code AS status_code,
+            r.hold_expires_at
+        FROM rentals AS r
+        JOIN rental_statuses AS rs ON r.status_id = rs.status_id
+        WHERE 
+            r.rental_id = $1 AND r.user_id = $2 
+            AND  r.hold_expires_at > clock_timestamp()
+            AND rs.code = 'pending_payment'
+        FOR UPDATE OF r
+    `
+
+    const values = [rental_id, user_id]
+
+    const result = await client.query(query, values);
+
+    return result.rows[0];
+}
+
+export async function updateRentalAfterPayment(
+    client: PoolClient,
+    rental_id: number,
+    status: 'pending' | 'cancelled'
+) {
+    const query = `
+        UPDATE rentals
+        SET
+            status_id = (
+                SELECT status_id
+                FROM rental_statuses
+                WHERE code = $2
+            ),
+            hold_expires_at = NULL
+        WHERE rental_id = $1
+            AND status_id = (
+                SELECT status_id
+                FROM rental_statuses
+                WHERE code = 'payment_in_progress'
+            )
+        RETURNING *
+    `;
+
+    const result = await client.query(query, [
+        rental_id,
+        status
+    ]);
+
+    return result.rows[0] ?? null;
+}
+
 export async function findConflictingRentals(
     car_id: number,
     start_date: string,
@@ -195,7 +252,7 @@ export async function findConflictingRentals(
                 AND r.start_date - 1 <= $3::date
                 AND r.end_date + 1 >= $2::date
                 AND (
-                    rs.code IN ('pending', 'confirmed', 'active')
+                    rs.code IN ('payment_in_progress', 'pending', 'confirmed', 'active')
                     OR (
                         rs.code = 'pending_payment'
                         AND r.hold_expires_at > NOW()
@@ -302,34 +359,6 @@ export async function findRentalCarId(
     `, [rental_id]);
 
     return result.rows[0]?.car_id ?? null;
-}
-
-export async function mockPayment(
-    rental_id: number,
-    client: PoolClient
-) {
-    const query = `
-        UPDATE rentals
-        SET
-            status_id = (
-                SELECT status_id
-                FROM rental_statuses
-                WHERE code = 'pending'
-            ),
-            hold_expires_at = NULL
-        WHERE rental_id = $1
-            AND status_id = (
-                SELECT status_id
-                FROM rental_statuses
-                WHERE code = 'pending_payment'
-            )
-            AND hold_expires_at > clock_timestamp()
-        RETURNING *;
-    `;
-
-    const result = await client.query(query, [rental_id]);
-
-    return result.rows[0] ?? null;
 }
 
 export async function updateRentalStatus(

@@ -1,6 +1,6 @@
 import type { Response, ErrorRequestHandler } from 'express';
 
-type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 500;
+type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 500 | 502;
 
 export class HttpError extends Error {
     constructor(

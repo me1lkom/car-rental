@@ -118,6 +118,36 @@ services:
     depends_on:
       - loki
 
+  payment:
+    build:
+      context: ../payment
+      dockerfile: Dockerfile
+    
+    env_file:
+      - ../payment/.env
+
+    ports:
+      - "127.0.0.1:3002:3002"
+
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    command:
+      - "http"
+      - "http://payment:3002"
+      - "--traffic-policy-file"
+      - "/etc/ngrok/ngrok-policy.yml"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+
+    restart: unless-stopped
+
+    depends_on:
+      - payment
+
+    volumes:
+      - ../payment/config/ngrok-policy.yml:/etc/ngrok/ngrok-policy.yml:ro
 
 volumes:
   postgres_data:

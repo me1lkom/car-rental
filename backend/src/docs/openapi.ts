@@ -509,14 +509,6 @@ export const openapiDocument = {
                 parameters: [idParameter], response: schemaRef('Rental'), errors: [400, 401, 404]
             })
         },
-        '/rentals/{id}/mock-payment': {
-            post: endpoint({
-                tag: 'Rentals', summary: 'Подтвердить тестовую оплату (admin)', security: 'cookieAuth',
-                description: 'Временная операция: pending_payment → pending, если удержание ещё действует.',
-                parameters: [idParameter], response: schemaRef('Rental'),
-                errors: [400, 401, 403, 404, 409]
-            })
-        },
         '/rentals/{id}/confirm': {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Одобрить аренду (manager/admin)', security: 'cookieAuth',
