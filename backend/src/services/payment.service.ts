@@ -17,6 +17,7 @@ import {
     getRentalForUpdate as getRentalForUpdateRepository,
     updateRentalAfterPayment as updateRentalAfterPaymentRepository,
     getUserRentalByIdForPayment as getUserRentalByIdForPaymentRepository,
+    getCarForUpdate as getCarForUpdateRepository
 } from '../repositories/rentals.repository.js';
 import type { PaymentStatusData } from '../schemas/payment.schema.js';
 
@@ -34,6 +35,15 @@ export async function createPayment(paymentData: InputPaymentData) {
         );
 
         if (!currentRental || currentRental.user_id !== user_id) {
+            return null;
+        }
+
+        const currentCar = await getCarForUpdateRepository(
+            currentRental.car_id,
+            client
+        )
+
+        if (!currentCar) {
             return null;
         }
 
@@ -71,11 +81,7 @@ export async function createPayment(paymentData: InputPaymentData) {
             throw new HttpError(500, 'Failed to create payment');
         }
 
-        return {
-            ok: true,
-            reused: false,
-            data: payment
-        } as const;
+        return payment;
     });
 
 
@@ -171,6 +177,7 @@ export async function createPayment(paymentData: InputPaymentData) {
 
     return {
         ok: true,
+        reused: false,
         data: payment
     } as const;
 }

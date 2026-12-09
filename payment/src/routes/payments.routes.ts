@@ -6,6 +6,6 @@ const router = Router();
 
 router.post('/', checkInternalAuth, createPayment);
 
-router.get('/:id', checkPaymentStatus)
+router.get('/:id', checkInternalAuth, checkPaymentStatus)
 
 export default router;
