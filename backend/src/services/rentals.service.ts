@@ -2,12 +2,9 @@ import {
     getRentals as getRentalsRepository,
     getRentalById as getRentalByIdRepository,
     getUserRentalById as getUserRentalByIdRepository,
-    getCarPricePerDay as getCarPricePerDayRepository,
     getCarForUpdate as getCarForUpdateRepository,
     findConflictingRentals as findConflictingRentalsRepository,
     createRental as createRentalRepository,
-    mockPayment as mockPaymentRepository,
-    findRentalCarId as findRentalCarIdRepository,
     updateRentalStatus as updateRentalStatusRepository,
     updateRentalManager as updateRentalManagerRepository,
     updateRental as updateRentalRepository,
@@ -156,53 +153,6 @@ export async function createRental(user_id: number, rental: NewRental) {
     })
 }
 
-export async function mockPayment(rentalId: number) {
-    return withTransaction(async (client) => {
-
-        const rental = await getRentalForUpdateRepository(
-            rentalId,
-            client
-        );
-
-        if (!rental) {
-            return {
-                ok: false,
-                reason: 'RENTAL_NOT_FOUND'
-            } as const;
-        }
-
-        const car = await getCarForUpdateRepository(
-            rental.car_id,
-            client
-        );
-
-        if (!car) {
-            return {
-                ok: false,
-                reason: 'CAR_NOT_FOUND'
-            } as const;
-        }
-
-        const updatedRental = await mockPaymentRepository(
-            rentalId,
-            client
-        );
-
-        if (!updatedRental) {
-            return {
-                ok: false,
-                reason: 'PAYMENT_NOT_ALLOWED'
-            } as const;
-        }
-
-        return {
-            ok: true,
-            rental: updatedRental
-        } as const;
-    });
-}
-
-
 // Изменение статуса аренды
 async function changeRentalStatus(
     rentalId: number,
@@ -324,6 +274,13 @@ async function updateRentalService(
             return {
                 ok: false,
                 reason: 'RENTAL_NOT_FOUND'
+            } as const;
+        }
+
+        if (rental.status_code === 'payment_in_progress') {
+            return {
+                ok: false,
+                reason: 'RENTAL_EDIT_NOT_ALLOWED'
             } as const;
         }
 

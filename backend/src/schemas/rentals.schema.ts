@@ -31,11 +31,11 @@ export const updateRentalSchema = z.object({
     end_date: z.iso.date(),
     total_price: z.number().int().nonnegative().max(200000)
 })
-.partial()
-.strict()
-.refine(data => Object.keys(data).length > 0, {
-    message: 'At least one field must be provided'
-});
+    .partial()
+    .strict()
+    .refine(data => Object.keys(data).length > 0, {
+        message: 'At least one field must be provided'
+    });
 
 export type UpdateRentalData = z.infer<typeof updateRentalSchema>;
 
@@ -51,6 +51,7 @@ const queryNonNegativeInt = z.string()
 
 const rentalStatusSchema = z.enum([
     'pending_payment',
+    'payment_in_progress',
     'pending',
     'confirmed',
     'active',

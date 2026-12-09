@@ -69,7 +69,7 @@ export async function findCars(filters: CarsFilter) {
                     AND r.start_date - 1 <= ${dateToParam}::date
                     AND r.end_date + 1 >= ${dateFromParam}::date
                     AND (
-                        rs.code IN ('pending', 'confirmed', 'active')
+                        rs.code IN ('payment_in_progress', 'pending', 'confirmed', 'active')
                         OR (
                             rs.code = 'pending_payment'
                             AND r.hold_expires_at > NOW()
@@ -296,7 +296,7 @@ export async function findCarUnavailablePeriods(carId: number) {
         FROM rentals AS r
         JOIN rental_statuses AS rs 
             ON r.status_id = rs.status_id
-        WHERE r.car_id = $1 AND (rs.code IN ('pending', 'confirmed', 'active') OR (
+        WHERE r.car_id = $1 AND (rs.code IN ('payment_in_progress', 'pending', 'confirmed', 'active') OR (
             rs.code = 'pending_payment' AND r.hold_expires_at > NOW()
         ))
         ORDER BY r.start_date;

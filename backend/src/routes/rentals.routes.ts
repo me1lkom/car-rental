@@ -11,7 +11,6 @@ import {
     cancelRental,
     updateRentalAdmin, 
     updateRentalManager, 
-    mockPayment
 } from '../controllers/rentals.controller.js';
 import { checkAuth } from '../middleware/authenticate.js';
 import { checkRole } from '../middleware/authorize.js';
@@ -26,9 +25,6 @@ router.post('/', checkAuth, createRental);
 router.get('/my', checkAuth, getMyRentals);
 
 router.get('/:id', checkAuth, getRentalById);
-
-// временное подтверждение
-router.post('/:id/mock-payment', checkAuth, checkRole('admin'), mockPayment);
 
 // Изменение статусов
 router.patch('/:id/confirm', checkAuth, checkRole('manager', 'admin'), confirmRental);

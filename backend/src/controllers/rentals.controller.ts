@@ -4,7 +4,6 @@ import {
     getMyRentals as getMyRentalsService,
     getRentalById as getRentalByIdService,
     createRental as createRentalService,
-    mockPayment as mockPaymentService,
     confirmRental as confirmRentalService,
     rejectRental as rejectRentalService,
     activateRental as activateRentalService,
@@ -257,36 +256,4 @@ export async function updateRentalAdmin(req: Request, res: Response) {
 
 export async function updateRentalManager(req: Request, res: Response) {
     return updateRental(req, res, true);
-}
-
-
-// временное подтверждение оплаты
-export async function mockPayment(req: Request, res: Response) {
-    if (!req.user) {
-        return sendError(res, 401, 'Ошибка авторизации');
-    }
-
-    const rental_id = Number(req.params.id);
-
-    if (!Number.isInteger(rental_id) || rental_id <= 0) {
-        return sendError(res, 400, 'Invalid rental id');
-    }
-
-    const result = await mockPaymentService(rental_id);
-
-    if (!result.ok) {
-        if (result.reason == 'RENTAL_NOT_FOUND') {
-            return sendError(res, 404, 'Rental not found');
-        }
-
-        if (result.reason === 'PAYMENT_NOT_ALLOWED') {
-            return sendError(res, 409, 'Payment cannot be confirmed: invalid status or expired hold');
-        }
-
-        if (result.reason === 'CAR_NOT_FOUND') {
-            return sendError(res, 404, 'Car not found');
-        }
-    }
-
-    return res.status(200).json(result.rental);
 }
