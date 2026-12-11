@@ -8,11 +8,17 @@ import {
     deleteCar as deleteCarService,
     restoreCar as restoreCarService,
     getCarAttributes as getCarAttributesService,
-    findCarUnavailablePeriods as findCarUnavailablePeriodsService
+    findCarUnavailablePeriods as findCarUnavailablePeriodsService,
+    favoriteCar as favoriteCarService
 } from '../services/cars.service.js';
-import { createCarSchema, updateCarSchema, carsFilterSchema } from '../schemas/cars.schema.js';
+import {
+    createCarSchema,
+    updateCarSchema,
+    carsFilterSchema
+} from '../schemas/cars.schema.js';
 import { sendError } from '../middleware/error-handler.js';
 import { checkId } from "../utils/check-id.js";
+
 
 export async function getCars(req: Request, res: Response) {
     const result = carsFilterSchema.safeParse({
@@ -180,4 +186,37 @@ export async function getAdminCarById(req: Request, res: Response) {
     }
 
     return res.status(200).json(car);
+}
+
+export async function favoriteCar(req: Request, res: Response) {
+    if (!req.user) {
+        return sendError(res, 401, 'Lost you :(');
+    }
+
+    const user_id: number = req.user.user_id
+
+    const car_id = checkId(req.body.car_id)
+
+    if (!car_id) {
+        return sendError(
+            res, 400, 'Invalid car id'
+        );
+    }
+    const result = await favoriteCarService(user_id, car_id);
+
+    if (!result.ok) {
+        switch (result.reason) {
+            case 'CAR_NOT_FOUND':
+                return sendError(res, 404, 'Car not found');
+
+            case 'TOO_MANY_CARS_IN_FAVORITES':
+                return sendError(res, 409, 'Too many cars in favorites');
+
+        }
+    }
+
+    return res.status(200).json({
+        car_id: result.car_id,
+        is_favorite: result.is_favorite
+    });
 }

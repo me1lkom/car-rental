@@ -1,8 +1,17 @@
 import {
-    findCars, createCar as createCarRepository, findCarsById,
-    updateCar as updateCarRepository, temporaryFindAllCars as temporaryFindAllCarsRepository,
-    deleteCar as deleteCarRepository, restoreCar as restoreCarRepository,
-    getCarAttributes as getCarAttributesRepository, findCarUnavailablePeriods as findCarUnavailablePeriodsRepository
+    findCars,
+    createCar as createCarRepository,
+    findCarsById,
+    updateCar as updateCarRepository,
+    temporaryFindAllCars as temporaryFindAllCarsRepository,
+    deleteCar as deleteCarRepository,
+    restoreCar as restoreCarRepository,
+    getCarAttributes as getCarAttributesRepository,
+    findCarUnavailablePeriods as findCarUnavailablePeriodsRepository,
+    getFavoriteCars as getFavoriteCarsRepository,
+    addFavoriteCar as addFavoriteCarRepository,
+    deleteFavoriteCar as deleteFavoriteCarRepository,
+    findFavoriteCar as findFavoriteCarRepository
 } from '../repositories/cars.repository.js';
 import type { NewCar, UpdateCar, CarsFilter } from '../schemas/cars.schema.js';
 
@@ -67,5 +76,46 @@ export async function findCarUnavailablePeriods(id: number) {
     return {
         ok: true,
         periods
+    } as const;
+}
+
+export async function favoriteCar(user_id: number, car_id: number) {
+
+
+    const car = await findFavoriteCarRepository(user_id, car_id);
+
+    if (car) {
+        await deleteFavoriteCarRepository(user_id, car_id);
+        return {
+            ok: true,
+            car_id,
+            is_favorite: false
+        } as const;
+    }
+
+    const checkCar = await findCarsById(car_id);
+
+    if (!checkCar) {
+        return {
+            ok: false,
+            reason: 'CAR_NOT_FOUND'
+        } as const;
+    }
+
+    const cars = await getFavoriteCarsRepository(user_id);
+
+    if (cars.length >= 10) {
+        return {
+            ok: false,
+            reason: 'TOO_MANY_CARS_IN_FAVORITES'
+        } as const;
+    }
+
+    await addFavoriteCarRepository(user_id, car_id);
+
+    return {
+        ok: true,
+        car_id,
+        is_favorite: true
     } as const;
 }

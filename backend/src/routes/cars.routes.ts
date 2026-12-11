@@ -10,7 +10,8 @@ import {
     getCarAttributes,
     findCarUnavaliblePeriods,
     getAdminCars,
-    getAdminCarById
+    getAdminCarById,
+    favoriteCar
 } from '../controllers/cars.controller.js';
 import { checkAuth } from '../middleware/authenticate.js';
 import { checkRole } from '../middleware/authorize.js';
@@ -40,5 +41,7 @@ router.delete('/:id', checkAuth, checkRole('admin'), deleteCar)
 router.patch('/:id/restore', checkAuth, checkRole('admin'), restoreCar)
 
 router.get('/:id/availability', findCarUnavaliblePeriods)
+
+router.post('/favorite', checkAuth, favoriteCar);
 
 export default router;
