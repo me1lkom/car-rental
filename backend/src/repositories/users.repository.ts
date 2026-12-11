@@ -124,10 +124,22 @@ export async function getUserById(id: number) {
             u.phone,
             r.name AS role, 
             u.created_at,
-            u.blocked_at
+            u.blocked_at,
+            json_agg( 
+                json_build_object(
+                    'car_id', c.car_id,
+                    'license_plate', c.license_plate,
+                    'brand', c.brand,
+                    'model', c.model,
+                    'year', c.year
+                )
+            ) FILTER (WHERE c.car_id IS NOT NULL) AS favorite_cars
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
+        LEFT JOIN favorite f ON f.user_id = u.user_id
+        LEFT JOIN cars c ON c.car_id = f.car_id AND c.deleted_at IS NULL
         WHERE u.user_id = $1
+        GROUP BY u.user_id, r.name;
     `
 
     const result = await pool.query(query, [id]);
