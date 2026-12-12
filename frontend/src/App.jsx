@@ -9,6 +9,8 @@ import { Done } from "./pages/Done"
 import { Account } from "./pages/Account"
 import { Admin } from "./pages/Admin"
 import { readUser } from "./api"
+import { Contacts } from "./pages/Contacts"
+import { PaymentReturn } from "./pages/PaymentReturn"
 
 function ProtectedRoute({ children }) {
   const user = readUser()
@@ -28,6 +30,8 @@ export default function App() {
         <Route path="/done" element={<Done />} />
         <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
+        <Route path="/contacts" element={<Contacts />} />
+        <Route path="/payment/return" element={<ProtectedRoute><PaymentReturn /></ProtectedRoute>} />
       </Routes>
       <Footer />
     </>

@@ -1,42 +1,46 @@
 import { Link } from "react-router-dom"
 import { useEffect, useState } from "react"
-import { api, canManage, clearUser, readUser, saveUser } from "../api"
+import { api, clearUser } from "../api"
+import { Contacts } from "../pages/Contacts"
 
 export function Header() {
-  const [user, setUser] = useState(readUser())
+  const [user, setUser] = useState(null)
 
   useEffect(() => {
-    let ignore = false
     api("/auth/me")
-      .then((profile) => {
-        if (ignore) return
-        saveUser(profile)
-        setUser(profile)
-      })
-      .catch(() => {
-        if (ignore) return
-        clearUser()
-        setUser(null)
-      })
-    function sync() { setUser(readUser()) }
-    window.addEventListener("vela-user", sync)
-    return () => {
-      ignore = true
-      window.removeEventListener("vela-user", sync)
-    }
+      .then(setUser)
+      .catch(() => setUser(null))
   }, [])
 
+  async function logout() {
+    try { await api("/auth/logout", "POST") } catch {}
+    clearUser()
+    window.location.href = "/login"
+  }
+
   return (
-    <header className="topbar">
-      <div className="header">
-        <Link to="/" className="logo">VELA</Link>
-        <nav>
-          <a href="/#fleet">Автопарк</a>
-          <Link to="/account">Кабинет</Link>
-          {canManage(user) && <Link to="/admin">Админ</Link>}
-        </nav>
-        <span className="phone">+7 495 123-45-67</span>
-        {user ? <span className="who">{user.name}</span> : <Link className="btn" to="/login">Войти</Link>}
+    <header className="header">
+      <div className="page header-inner">
+        <div className="header-left">
+          <Link to="/" className="logo">VELA</Link>
+          <nav>
+            <Link to="/">Автопарк</Link>
+            <Link to="/contacts">Контакты</Link>
+            {user && <Link to="/account">Кабинет</Link>}
+          </nav>
+        </div>
+
+        <div className="header-right">
+          <a href="tel:+74951234567">+7 495 123-45-67</a>
+
+          
+
+          {user ? (
+            <Link to="/account" className="user-name">{user.name}</Link>
+          ) : (
+            <Link to="/login">Войти</Link>
+          )}
+        </div>
       </div>
     </header>
   )

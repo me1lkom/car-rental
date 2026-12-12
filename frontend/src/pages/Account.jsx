@@ -3,24 +3,93 @@ import { Link, useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
-import { api, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser } from "../api"
+import { api, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
+import { clearHistory, getDocuments, getFavorites, getHistory, getProfile, removeFavorite, saveDocument, saveProfile, shrinkImage } from "../saved"
+
+const menu = [
+  ["profile", "Мой профиль"],
+  ["documents", "Проверка документов"],
+  ["orders", "Заявки"],
+  ["favorites", "Избранное"],
+  ["history", "История просмотров"],
+]
+
+const docs = [
+  ["passport", "Паспорт", [
+    ["passport1", "Первый разворот", "ФИО и место выдачи"],
+    ["passport2", "Второй разворот", "Прописка"],
+  ]],
+  ["license", "Водительское удостоверение", [
+    ["license1", "Первая сторона", "Личные данные"],
+    ["license2", "Вторая сторона", "Категории"],
+  ]],
+]
+
+function holdExpired(order) {
+  if (!order?.hold_expires_at) return false
+  return new Date(order.hold_expires_at).getTime() <= Date.now()
+}
+
+function canPay(order) {
+  const code = order?.status_code
+  return (code === "pending_payment" || code === "payment_in_progress") && !holdExpired(order)
+}
+
+function orderLabel(order) {
+  if (order?.status_code === "pending_payment" && holdExpired(order)) return "Время оплаты вышло"
+  return rentalStatus(order)
+}
+
+function paymentError(err) {
+  const text = {
+    "Payment service unavailable": "Сервис оплаты не запущен",
+    "Payment service invalid response": "Сервис оплаты ответил с ошибкой",
+    "Payment unavailable": "Оплата сейчас недоступна",
+    "Payment not found": "Платёж не найден",
+    "Invalid payment data": "Не удалось начать оплату",
+    "Rental not found": "Заявка не найдена",
+  }
+  return text[err.message] || translateError(err.message)
+}
 
 export function Account() {
   const navigate = useNavigate()
   const [user, setUser] = useState(null)
   const [orders, setOrders] = useState([])
-  const [tab, setTab] = useState("orders")
+  const [tab, setTab] = useState("profile")
+  const [status, setStatus] = useState("Все")
   const [ordersError, setOrdersError] = useState("")
   const [loading, setLoading] = useState(true)
+  const [favorites, setFavorites] = useState([])
+  const [history, setHistory] = useState([])
+  const [documents, setDocuments] = useState({})
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({ name: "", surname: "", phone: "" })
+  const [paying, setPaying] = useState(0)
+
+  function loadSaved() {
+    setFavorites(getFavorites())
+    setHistory(getHistory())
+    setDocuments(getDocuments())
+  }
 
   useEffect(() => {
     api("/auth/me")
-      .then((profile) => { saveUser(profile); setUser(profile) })
+      .then((profile) => {
+        const local = getProfile()
+        const next = { ...profile, ...local, email: profile.email }
+        saveUser(next)
+        setUser(next)
+        setDraft({ name: next.name || "", surname: next.surname || "", phone: next.phone || "" })
+      })
       .catch(() => navigate("/login"))
       .finally(() => setLoading(false))
     api("/rentals/my")
-      .then(setOrders)
+      .then((data) => setOrders(Array.isArray(data) ? data : data?.items || []))
       .catch(() => setOrdersError("Не удалось загрузить заявки"))
+    loadSaved()
+    window.addEventListener("vela-saved", loadSaved)
+    return () => window.removeEventListener("vela-saved", loadSaved)
   }, [])
 
   async function logout() {
@@ -30,63 +99,258 @@ export function Account() {
     navigate("/login")
   }
 
+  async function pay(rentalId) {
+    setPaying(rentalId)
+    try {
+      const payment = await api("/payments", "POST", { rental_id: rentalId })
+      if (!payment?.confirmation_url) throw new Error("Ссылка на оплату не пришла")
+      window.location.href = payment.confirmation_url
+    } catch (err) {
+      setPaying(0)
+      toast.error(paymentError(err))
+    }
+  }
+
+  async function onAvatar(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+    try {
+      const avatar = await shrinkImage(file, 240)
+      saveProfile({ avatar })
+      setUser((current) => ({ ...current, avatar }))
+      toast("Фото обновлено")
+    } catch {
+      toast.error("Не удалось прочитать фото")
+    }
+  }
+
+  function saveEdit(event) {
+    event.preventDefault()
+    const saved = saveProfile(draft)
+    const next = { ...user, ...saved, email: user.email }
+    saveUser(next)
+    setUser(next)
+    setEditing(false)
+    toast("Профиль сохранён")
+  }
+
+  async function onDocument(key, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+    try {
+      const image = await shrinkImage(file)
+      saveDocument(key, image)
+      setDocuments((current) => ({ ...current, [key]: image }))
+    } catch {
+      toast.error("Не удалось прочитать фото")
+    }
+  }
+
+  const statuses = ["Все", ...new Set(orders.map((order) => orderLabel(order)))]
+  const visibleOrders = status === "Все" ? orders : orders.filter((order) => orderLabel(order) === status)
+  const uploaded = ["passport1", "passport2", "license1", "license2"].filter((key) => documents[key]).length
+
   return (
     <PageState loading={loading} error="">
       {user && (
         <>
           <Header />
           <main className="page cabinet">
-            <aside className="panel side">
-              <div className="avatar">{user.name?.[0]}</div>
-              <h2>{user.name}</h2>
-              <nav>
-                <button className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Заявки</button>
-                <button className={tab === "profile" ? "on" : ""} onClick={() => setTab("profile")}>Профиль</button>
-              </nav>
-              <button className="btn btn-ghost" onClick={logout}>Выйти</button>
+            <aside className="account-menu">
+              {menu.map(([id, label]) => (
+                <button key={id} type="button" className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+                  {label}
+                </button>
+              ))}
+              <button type="button" className="logout" onClick={logout}>Выйти</button>
             </aside>
-            {tab === "orders" ? (
-              <section>
-                <h1>Мои заявки</h1>
-                {ordersError && <article className="panel"><p className="error">{ordersError}</p></article>}
-                {!ordersError && orders.length === 0 && (
-                  <article className="panel empty">
-                    <h2>Заявок пока нет</h2>
-                    <p className="lead">Выберите машину в каталоге и отправьте заявку.</p>
-                    <Link className="btn" to="/">Найти автомобиль</Link>
-                  </article>
-                )}
-                <div className="list">
-                  {orders.map((order) => (
-                    <article key={order.rental_id} className="order">
-                      <img src={carImage(order.car)} alt={carName(order.car)} />
-                      <div>
-                        <p className="tag">VELA-{order.rental_id}</p>
-                        <h3>{carName(order.car)}</h3>
-                        <p>{formatDate(order.start_date)} — {formatDate(order.end_date)}</p>
-                        <p className="spec">{rentalStatus(order)}</p>
+
+            <section className="account-card">
+              {tab === "profile" && (
+                <>
+                  <p className="account-kicker">Ваш профиль</p>
+                  <h1>Базовые настройки</h1>
+                  <div className="profile-head">
+                    <div className="avatar-lg">
+                      {user.avatar ? <img src={user.avatar} alt="" /> : (user.name || "?").slice(0, 1)}
+                    </div>
+                    <label className="photo-btn">
+                      {user.avatar ? "Изменить фотографию" : "Добавить фотографию"}
+                      <input type="file" accept="image/*" hidden onChange={onAvatar} />
+                    </label>
+                  </div>
+                  <form onSubmit={saveEdit}>
+                    <div className="field-block">
+                      <h2>Личная информация</h2>
+                      <ProfileField label="Имя" name="name" value={draft.name} editing={editing} onChange={setDraft} />
+                      <ProfileField label="Фамилия" name="surname" value={draft.surname} editing={editing} onChange={setDraft} />
+                    </div>
+                    <div className="field-block">
+                      <h2>Контакты</h2>
+                      <ProfileField label="Телефон" name="phone" value={draft.phone} editing={editing} onChange={setDraft} />
+                      <div className="field"><span>Почта</span><b>{user.email || "—"}</b></div>
+                    </div>
+                    {editing ? (
+                      <div className="edit-actions">
+                        <button className="btn" type="submit">Сохранить</button>
+                        <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>Отмена</button>
                       </div>
-                      <div className="order-side">
-                        <b>{formatPrice(order.total_price)}</b>
-                        <Link className="btn btn-ghost" to={"/cars/" + (order.car?.car_id || order.car_id)}>К машине</Link>
+                    ) : (
+                      <button className="btn" type="button" onClick={() => setEditing(true)}>Редактировать</button>
+                    )}
+                  </form>
+                </>
+              )}
+
+              {tab === "documents" && (
+                <>
+                  <h1>Личные документы</h1>
+                  <p className="lead">Нужны паспорт и водительское удостоверение. Нажмите на карточку и выберите фото.</p>
+                  <p className={uploaded === 4 ? "doc-banner ok" : "doc-banner"}>
+                    {uploaded === 4 ? "Все документы загружены" : "Загружено " + uploaded + " из 4"}
+                  </p>
+                  {docs.map(([id, title, slots]) => (
+                    <div key={id} className="field-block">
+                      <h2>{title}</h2>
+                      <div className="doc-grid">
+                        {slots.map(([key, label, hint]) => (
+                          <label key={key} className="doc-slot">
+                            {documents[key] ? <img src={documents[key]} alt="" /> : <span>{hint}</span>}
+                            <b>{label}{documents[key] ? " ✓" : ""}</b>
+                            <input type="file" accept="image/*" hidden onChange={(event) => onDocument(key, event)} />
+                          </label>
+                        ))}
                       </div>
-                    </article>
+                    </div>
                   ))}
-                </div>
-              </section>
-            ) : (
-              <section>
-                <h1>Профиль</h1>
-                <article className="panel">
-                  <p>Имя: {user.name} {user.surname}</p>
-                  <p>Почта: {user.email}</p>
-                  <p>Телефон: {user.phone}</p>
-                </article>
-              </section>
-            )}
+                </>
+              )}
+
+              {tab === "orders" && (
+                <>
+                  <p className="account-kicker">Аренда</p>
+                  <h1>Мои заявки</h1>
+                  {ordersError && <p className="error">{ordersError}</p>}
+                  {!ordersError && orders.length > 0 && (
+                    <div className="status-filters">
+                      {statuses.map((item) => (
+                        <button key={item} type="button" className={status === item ? "on" : ""} onClick={() => setStatus(item)}>
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {!ordersError && visibleOrders.length === 0 && (
+                    <div className="empty-center">
+                      <h2>Пока у вас нет заявок</h2>
+                      <p className="lead">Выберите машину в каталоге и отправьте заявку.</p>
+                      <Link className="btn" to="/">Найти автомобиль</Link>
+                    </div>
+                  )}
+                  <div className="saved-list">
+                    {visibleOrders.map((order) => (
+                      <article key={order.rental_id} className="saved-row">
+                        <img src={carImage(order.car)} alt={carName(order.car)} />
+                        <div>
+                          <p className="tag">VELA-{order.rental_id}</p>
+                          <h3>{carName(order.car)}</h3>
+                          <p>{formatDate(order.start_date)} — {formatDate(order.end_date)}</p>
+                          <p className="spec">{orderLabel(order)}</p>
+                          {order.status_code === "pending_payment" && holdExpired(order) && (
+                            <p className="spec">15 минут прошли, машина снова свободна. Заявка в списке останется, пока сервер её не отменит.</p>
+                          )}
+                        </div>
+                        <div className="saved-actions">
+                          <b>{formatPrice(order.total_price)}</b>
+                          {canPay(order) && (
+                            <button className="btn" type="button" disabled={paying === order.rental_id} onClick={() => pay(order.rental_id)}>
+                              {paying === order.rental_id ? "Переход…" : "Оплатить"}
+                            </button>
+                          )}
+                          <Link className="btn btn-ghost" to={"/cars/" + (order.car?.car_id || order.car_id)}>К машине</Link>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {tab === "favorites" && (
+                <>
+                  <p className="account-kicker">Сохранённое</p>
+                  <h1>Избранное</h1>
+                  {favorites.length === 0 ? (
+                    <div className="empty-center">
+                      <h2>Пока ничего не сохранено</h2>
+                      <p className="lead">Нажмите «В избранное» на странице машины или сердечко в каталоге.</p>
+                      <Link className="btn" to="/">В каталог</Link>
+                    </div>
+                  ) : (
+                    <SavedCars items={favorites} onRemove={removeFavorite} />
+                  )}
+                </>
+              )}
+
+              {tab === "history" && (
+                <>
+                  <div className="account-title">
+                    <div>
+                      <p className="account-kicker">Недавние</p>
+                      <h1>История просмотров</h1>
+                    </div>
+                    {history.length > 0 && <button type="button" className="btn btn-ghost" onClick={clearHistory}>Очистить</button>}
+                  </div>
+                  {history.length === 0 ? (
+                    <div className="empty-center">
+                      <h2>Вы ещё не открывали машины</h2>
+                      <p className="lead">Открытые карточки появятся здесь.</p>
+                      <Link className="btn" to="/">В каталог</Link>
+                    </div>
+                  ) : (
+                    <SavedCars items={history} />
+                  )}
+                </>
+              )}
+            </section>
           </main>
         </>
       )}
     </PageState>
+  )
+}
+
+function ProfileField({ label, name, value, editing, onChange }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {editing ? (
+        <input value={value} onChange={(event) => onChange((current) => ({ ...current, [name]: event.target.value }))} />
+      ) : (
+        <b>{value || "—"}</b>
+      )}
+    </label>
+  )
+}
+
+function SavedCars({ items, onRemove }) {
+  return (
+    <div className="saved-list">
+      {items.map((car) => (
+        <article key={car.car_id} className="saved-row">
+          <img src={carImage(car)} alt={carName(car)} />
+          <div>
+            <h3>{carName(car)}</h3>
+            <p className="spec">{[car.year, car.body_type_name].filter(Boolean).join(" · ")}</p>
+            <b>{formatPrice(car.price_per_day)} / сутки</b>
+          </div>
+          <div className="saved-actions">
+            <Link className="btn" to={"/cars/" + car.car_id}>Открыть</Link>
+            {onRemove && <button type="button" className="btn btn-ghost" onClick={() => onRemove(car.car_id)}>Убрать</button>}
+          </div>
+        </article>
+      ))}
+    </div>
   )
 }

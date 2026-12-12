@@ -1,22 +1,76 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
 import { DateFields } from "../components/DateFields"
-import { api } from "../api"
+import { api, formatDate } from "../api"
 
-const tabs = [
-  ["", "Все"],
-  ["Эконом", "Эконом"],
-  ["Комфорт", "Комфорт"],
-  ["Бизнес", "Бизнес"],
-  ["Премиум", "Премиум"],
+const sortOptions = [
+  ["default", "По умолчанию"],
+  ["price-asc", "По цене (сначала дешевле)"],
+  ["price-desc", "По цене (сначала дороже)"],
+  ["year-desc", "По году (сначала новее)"],
+  ["year-asc", "По году (сначала старше)"],
 ]
+
+function daysBetween(start, end) {
+  if (!start || !end) return 0
+  const [ys, ms, ds] = start.split("-").map(Number)
+  const [ye, me, de] = end.split("-").map(Number)
+  return Math.round((Date.UTC(ye, me - 1, de) - Date.UTC(ys, ms - 1, ds)) / 86400000)
+}
+
+function dayLabel(count) {
+  const last = count % 10
+  const lastTwo = count % 100
+  if (last === 1 && lastTwo !== 11) return "день"
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return "дня"
+  return "дней"
+}
+
+function SortMenu({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef(null)
+  const current = sortOptions.find(([id]) => id === value)?.[1] || "По умолчанию"
+
+  useEffect(() => {
+    function close(event) {
+      if (root.current && !root.current.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener("mousedown", close)
+    return () => document.removeEventListener("mousedown", close)
+  }, [])
+
+  return (
+    <div className="sort" ref={root}>
+      <button type="button" className="sort-btn" onClick={() => setOpen((v) => !v)}>
+        <span className="sort-icon">↕</span>
+        {current}
+      </button>
+      {open && (
+        <div className="sort-menu">
+          {sortOptions.map(([id, label]) => (
+            <button
+              type="button"
+              key={id}
+              className={value === id ? "on" : ""}
+              onClick={() => { onChange(id); setOpen(false) }}
+            >
+              <span className="radio" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Home() {
   const [cars, setCars] = useState([])
   const [attrs, setAttrs] = useState(null)
   const [filter, setFilter] = useState({ rental_class_id: "", body_type_id: "", brand: "" })
-  const [tab, setTab] = useState("")
+  const [sort, setSort] = useState("default")
+  const [dates, setDates] = useState({ start: "", end: "" })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -33,8 +87,7 @@ export function Home() {
     })
     api(query.toString() ? "/cars?" + query : "/cars")
       .then((data) => {
-        const list = data?.items || []
-        setCars(list)
+        setCars(data?.items || [])
         setLoading(false)
       })
       .catch(() => {
@@ -44,36 +97,46 @@ export function Home() {
       })
   }, [filter])
 
-  function pickClass(name) {
-    setTab(name)
-    const found = attrs?.rental_classes?.find((item) => item.name === name)
-    setFilter((current) => ({ ...current, rental_class_id: found ? String(found.rental_class_id) : "" }))
-  }
-
   function change(event) {
     setFilter((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
+
+  const sorted = sort === "default" ? cars : [...cars].sort((a, b) => {
+    if (sort === "price-desc") return (b.price_per_day || 0) - (a.price_per_day || 0)
+    if (sort === "year-desc") return (b.year || 0) - (a.year || 0)
+    if (sort === "year-asc") return (a.year || 0) - (b.year || 0)
+    return (a.price_per_day || 0) - (b.price_per_day || 0)
+  })
+
+  const filtersOn = filter.body_type_id || filter.brand || filter.rental_class_id
+  const days = daysBetween(dates.start, dates.end)
 
   return (
     <>
       <Header />
       <main className="page">
-        <h1>Аренда авто в Москве</h1>
-        <p className="lead">Подберите машину и отправьте заявку онлайн</p>
-        <section className="search">
-          <form className="search-form" onSubmit={(event) => event.preventDefault()}>
-            <p className="spec">Получение</p>
-            <b>Москва</b>
-            <DateFields />
-            <label>Класс
-              <select name="rental_class_id" value={filter.rental_class_id} onChange={change}>
-                <option value="">Любой</option>
-                {attrs?.rental_classes?.map((item) => <option key={item.rental_class_id} value={item.rental_class_id}>{item.name}</option>)}
-              </select>
-            </label>
-            <button className="btn" type="submit">Подобрать авто</button>
+        <section className="hero-pick">
+          <img src="/photos/eclass.jpg" alt="" />
+          <div className="hero-shade" />
+          <div className="hero-copy">
+            <h1>Аренда авто<br />в Москве</h1>
+            <p>Конкретная машина, не класс.</p>
+          </div>
+          <form
+            className="hero-bar"
+            onSubmit={(event) => {
+              event.preventDefault()
+              document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth" })
+            }}
+          >
+            <div className="hero-city">
+              <span>Получение</span>
+              <b>Москва</b>
+            </div>
+            <DateFields start={dates.start} end={dates.end} onChange={setDates} />
+            {days >= 2 && <div className="hero-days">{days} {dayLabel(days)}</div>}
+            <button className="btn" type="submit">Показать авто</button>
           </form>
-          <img className="search-photo" src="/photos/eclass.jpg" alt="Автомобиль VELA" />
         </section>
 
         <div className="catalog-layout">
@@ -81,9 +144,33 @@ export function Home() {
             <h3>Фильтры</h3>
 
             <div className="filter-group">
+              <p className="spec">Класс</p>
+              <div className="filter-buttons">
+                <button
+                  type="button"
+                  className={!filter.rental_class_id ? "filter-btn on" : "filter-btn"}
+                  onClick={() => setFilter(f => ({ ...f, rental_class_id: "" }))}
+                >
+                  Все
+                </button>
+                {attrs?.rental_classes?.map((item) => (
+                  <button
+                    key={item.rental_class_id}
+                    type="button"
+                    className={filter.rental_class_id == item.rental_class_id ? "filter-btn on" : "filter-btn"}
+                    onClick={() => setFilter(f => ({ ...f, rental_class_id: String(item.rental_class_id) }))}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="filter-group">
               <p className="spec">Кузов</p>
               <div className="filter-buttons">
                 <button
+                  type="button"
                   className={!filter.body_type_id ? "filter-btn on" : "filter-btn"}
                   onClick={() => setFilter(f => ({ ...f, body_type_id: "" }))}
                 >
@@ -92,6 +179,7 @@ export function Home() {
                 {attrs?.body_types?.map((item) => (
                   <button
                     key={item.body_type_id}
+                    type="button"
                     className={filter.body_type_id == item.body_type_id ? "filter-btn on" : "filter-btn"}
                     onClick={() => setFilter(f => ({ ...f, body_type_id: String(item.body_type_id) }))}
                   >
@@ -113,6 +201,7 @@ export function Home() {
                 {["Toyota", "BMW", "Mercedes", "Kia", "Hyundai"].map((brand) => (
                   <button
                     key={brand}
+                    type="button"
                     className={filter.brand === brand ? "filter-btn on" : "filter-btn"}
                     onClick={() => setFilter(f => ({ ...f, brand }))}
                   >
@@ -123,8 +212,9 @@ export function Home() {
             </div>
 
             <button
-              className="btn-ghost"
-              disabled={!filter.body_type_id && !filter.brand && !filter.rental_class_id}
+              type="button"
+              className="btn"
+              disabled={!filtersOn}
               onClick={() => setFilter({ rental_class_id: "", body_type_id: "", brand: "" })}
             >
               Сбросить фильтры
@@ -133,18 +223,11 @@ export function Home() {
 
           <div className="catalog-right">
             <div className="tabs-row">
-              <div className="tabs">
-                {tabs.map(([value, label]) => (
-                  <button key={label} className={tab === value ? "tab on" : "tab"} onClick={() => pickClass(value)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
               <p className="spec">{!loading && !error ? "Найдено " + cars.length + " автомобилей" : ""}</p>
+              <SortMenu value={sort} onChange={setSort} />
             </div>
 
             <div className="catalog-main">
-
               {loading && <article className="panel"><p>Загрузка каталога…</p></article>}
               {error && (
                 <article className="panel">
@@ -160,7 +243,7 @@ export function Home() {
               )}
               {!loading && !error && (
                 <section id="fleet" className="fleet">
-                  {cars.map((car) => <CarCard key={car.car_id} car={car} />)}
+                  {sorted.map((car) => <CarCard key={car.car_id} car={car} />)}
                 </section>
               )}
             </div>
