@@ -11,6 +11,7 @@ vi.mock('../api', () => ({
   carImage: () => '/photo.jpg',
   carName: (c) => `${c.brand} ${c.model}`,
   formatPrice: (n) => n + ' ₽',
+  formatDate: (d) => d,
 }))
 
 import { api } from '../api'
@@ -20,38 +21,41 @@ const mockCars = [
   { car_id: 2, brand: 'BMW', model: 'X5', year: 2024, price_per_day: 9000 },
 ]
 
+function mockApi({ cars, fail } = {}) {
+  api.mockImplementation((url) => {
+    if (String(url).includes('car-attributes')) {
+      return Promise.resolve({ rental_classes: [], body_types: [] })
+    }
+    if (String(url).includes('/cars')) {
+      if (fail) return Promise.reject(new Error('network'))
+      return Promise.resolve({ items: cars || [] })
+    }
+    return Promise.resolve(null)
+  })
+}
+
 describe('Каталог и фильтрация', () => {
   beforeEach(() => {
     api.mockReset()
-    api.mockResolvedValue([])
   })
 
   it('загружает и показывает машины из каталога', async () => {
-    api.mockImplementation((url) => {
-      if (url.includes('car-attributes')) return Promise.resolve({ rental_classes: [], body_types: [] })
-      if (url.includes('/cars')) return Promise.resolve({ items: mockCars })
-      return Promise.resolve([])
-    })
+    mockApi({ cars: mockCars })
     render(<MemoryRouter><Home /></MemoryRouter>)
-    await waitFor(() => {
-      expect(screen.getByText(/Camry/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Toyota Camry' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'BMW X5' })).toBeInTheDocument()
   })
 
   it('показывает сообщение если машин не найдено', async () => {
-    api.mockResolvedValue({ items: [] })
+    mockApi({ cars: [] })
     render(<MemoryRouter><Home /></MemoryRouter>)
-    await waitFor(() => {
-      expect(screen.getByText(/Машин не найдено/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Машин не найдено' })).toBeInTheDocument()
   })
 
   it('показывает ошибку если сервер недоступен', async () => {
-    api.mockRejectedValue(new Error('network'))
+    mockApi({ fail: true })
     render(<MemoryRouter><Home /></MemoryRouter>)
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Ошибка сервера/i })).toBeInTheDocument()
-      expect(screen.getByText(/Каталог временно недоступен/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Ошибка сервера' })).toBeInTheDocument()
+    expect(screen.getByText(/Каталог временно недоступен/i)).toBeInTheDocument()
   })
 })
