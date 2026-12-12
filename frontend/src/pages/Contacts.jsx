@@ -1,5 +1,5 @@
 import { Header } from "../components/Header"
-import { office, osmMap } from "../Places"
+import { office, osmMap } from "../places"
 
 export function Contacts() {
   return (

@@ -10,7 +10,7 @@ import { api, carImage, carName, formatDate, formatPrice } from "../api"
 import { isFavorite, rememberCar, toggleFavorite } from "../saved"
 import { extraSum, extras } from "../extras"
 import { addReview, averageRating, getCarReviews } from "../reviews"
-import { deliveryPrice, deliveryTimes, findAddress, inMoscow, office, osmMap } from "../Places"
+import { deliveryPrice, deliveryTimes, findAddress, inMoscow, office, osmMap } from "../places"
 
 function toISO(date) {
   if (!date) return ""
