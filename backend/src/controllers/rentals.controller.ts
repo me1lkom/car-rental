@@ -1,3 +1,4 @@
+import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from "express";
 import {
     getRentals as getRentalsService,
@@ -98,7 +99,8 @@ export async function createRental(req: Request, res: Response) {
 
     const result = await createRentalService(
         user_id,
-        rental
+        rental,
+        auditContext(req)
     )
 
     if (!result.ok) {
@@ -164,7 +166,7 @@ export async function confirmRental(req: Request, res: Response) {
         return sendError(res, 400, 'Rental not found');
     }
 
-    const result = await confirmRentalService(rentalId);
+    const result = await confirmRentalService(rentalId, auditContext(req));
 
     return handleStatusResponse(result, res);
 }
@@ -176,7 +178,7 @@ export async function rejectRental(req: Request, res: Response) {
         return sendError(res, 400, 'Rental not found');
     }
 
-    const result = await rejectRentalService(rentalId);
+    const result = await rejectRentalService(rentalId, auditContext(req, 'required'));
 
     return handleStatusResponse(result, res);
 }
@@ -188,7 +190,7 @@ export async function activateRental(req: Request, res: Response) {
         return sendError(res, 400, 'Rental not found');
     }
 
-    const result = await activateRentalService(rentalId);
+    const result = await activateRentalService(rentalId, auditContext(req));
 
     return handleStatusResponse(result, res);
 }
@@ -200,7 +202,7 @@ export async function completeRental(req: Request, res: Response) {
         return sendError(res, 400, 'Rental not found');
     }
 
-    const result = await completeRentalService(rentalId);
+    const result = await completeRentalService(rentalId, auditContext(req));
 
     return handleStatusResponse(result, res);
 }
@@ -212,7 +214,7 @@ export async function cancelRental(req: Request, res: Response) {
         return sendError(res, 400, 'Rental not found');
     }
 
-    const result = await cancelRentalService(rentalId);
+    const result = await cancelRentalService(rentalId, auditContext(req, 'required'));
 
     return handleStatusResponse(result, res);
 }
@@ -228,15 +230,17 @@ async function updateRental(
         return sendError(res, 400, 'Rental not found');
     }
 
-    const validation = updateRentalSchema.safeParse(req.body);
+    const updates = { ...req.body };
+    delete updates.reason;
+    const validation = updateRentalSchema.safeParse(updates);
 
     if (!validation.success) {
         return sendError(res, 400, 'Invalid rental data', validation.error.issues);
     }
 
     const result = managerRestrictions
-        ? await updateRentalManagerService(rentalId, validation.data)
-        : await updateRentalAdminService(rentalId, validation.data);
+        ? await updateRentalManagerService(rentalId, validation.data, auditContext(req, 'required'))
+        : await updateRentalAdminService(rentalId, validation.data, auditContext(req, 'required'));
 
     if (result.ok) {
         return res.status(200).json(result);

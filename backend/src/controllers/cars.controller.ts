@@ -1,3 +1,4 @@
+import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from 'express';
 import {
     getCars as getCarsService,
@@ -43,7 +44,7 @@ export async function createCar(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid car data', result.error.issues);
     }
 
-    const car = await createCarService(result.data);
+    const car = await createCarService(result.data, auditContext(req));
 
     res.status(201).json(car);
 }
@@ -81,7 +82,7 @@ export async function updateCar(req: Request, res: Response) {
         return sendError(res, 400, 'No fields to update');
     }
 
-    const car = await updateCarService(id, result.data);
+    const car = await updateCarService(id, result.data, auditContext(req, 'optional'));
 
     if (!car) {
         return sendError(res, 400, 'Car not found');
@@ -106,7 +107,7 @@ export async function deleteCar(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid car id');
     }
 
-    const car = await deleteCarService(id);
+    const car = await deleteCarService(id, auditContext(req, 'required'));
 
     if (!car) {
         return sendError(res, 404, 'Car not found');
@@ -123,7 +124,7 @@ export async function restoreCar(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid car id');
     }
 
-    const car = await restoreCarService(id);
+    const car = await restoreCarService(id, auditContext(req));
 
     if (!car) {
         return sendError(res, 404, 'Car not found');

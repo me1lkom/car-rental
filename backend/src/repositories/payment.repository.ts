@@ -56,7 +56,7 @@ export async function createPayment(
 }
 
 
-export async function updatePaymentById(data: PaymentResponse) {
+export async function updatePaymentById(data: PaymentResponse, client: PoolClient) {
     let query = `
         UPDATE payments
         SET
@@ -71,7 +71,7 @@ export async function updatePaymentById(data: PaymentResponse) {
 
     const values = [data.payment_id, data.status, data.external_payment_id, data.confirmation_url]
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     return result.rows[0];
 }

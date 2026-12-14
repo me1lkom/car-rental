@@ -14,7 +14,7 @@ export async function handleYooKassaWebhook(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid webhook data', validation.error.issues)
     }
 
-    const result = await handleYooKassaWebhookService(validation.data);
+    const result = await handleYooKassaWebhookService(validation.data, res.locals.requestId);
 
     if (result === 'not_found') {
         return sendError(res, 404, 'Payment not found')

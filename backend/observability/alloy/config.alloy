@@ -13,7 +13,7 @@ discovery.relabel "docker_labels" {
 
     rule {
         source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-        regex         = "frontend|backend|postgres"
+        regex         = "frontend|backend|postgres|payment"
         action        = "keep"
     }
 

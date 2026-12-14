@@ -407,7 +407,8 @@ export async function findRentalCarId(
 export async function updateRentalStatus(
     rentalId: number,
     expectedStatuses: string[],
-    newStatus: string
+    newStatus: string,
+    client: PoolClient
 ) {
 
     const placeholders = expectedStatuses.map((_, index) => `$${index + 3}`).join(', ');
@@ -428,7 +429,7 @@ export async function updateRentalStatus(
         RETURNING *
     `;
 
-    const result = await pool.query(query, [newStatus, rentalId, ...expectedStatuses])
+    const result = await client.query(query, [newStatus, rentalId, ...expectedStatuses])
 
     return result.rows[0];
 }

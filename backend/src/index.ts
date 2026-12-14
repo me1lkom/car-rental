@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import auditRouter from './routes/audit.routes.js';
 import express from 'express';
 import { pinoHttp } from 'pino-http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -18,6 +20,15 @@ import { openapiDocument } from './docs/openapi.js';
 const app = express();
 
 app.use(pinoHttp({
+    genReqId(req, res) {
+        const upstream = req.headers['x-request-id'];
+        const id = req.url === '/internal/payments/status' && typeof upstream === 'string'
+            && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(upstream)
+            ? upstream : randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+    },
+    customProps: req => ({ request_id: req.id }),
     wrapSerializers: false,
 
     serializers: {
@@ -46,6 +57,8 @@ app.use('/docs',
     swaggerUi.serve,
     swaggerUi.setup(openapiDocument)
 );
+
+app.use('/audit', auditRouter);
 
 app.use('/cars', carsRouter);
 

@@ -14,7 +14,7 @@ const pool = new Pool({
 });
 
 pool.on('error', (error) => {
-    console.error('PostgreSQL pool error:', error);
+    console.error(JSON.stringify({ level: 50, event: 'db.pool_error', name: error.name }));
 });
 
 export default pool;

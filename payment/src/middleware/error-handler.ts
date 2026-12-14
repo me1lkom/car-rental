@@ -48,7 +48,6 @@ export const errorHandler: ErrorRequestHandler = (
         return sendError(res, 400, 'Invalid JSON');
     }
 
-    console.error(err);
 
     return sendError(res, 500, 'Internal server error');
 };

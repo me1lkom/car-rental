@@ -3,10 +3,12 @@ import pool from './database.js';
 
 
 export async function withTransaction<T>(
-    operation: (client: PoolClient) => Promise<T>
+    operation: (client: PoolClient) => Promise<T>,
+    onFailure?: (error: unknown, rolledBack: boolean) => void
 ): Promise<T> {
     const client = await pool.connect();
 
+    let discard = false;
     try {
         await client.query('BEGIN');
 
@@ -16,9 +18,14 @@ export async function withTransaction<T>(
 
         return result;
     } catch (error) {
-        await client.query('ROLLBACK');
+        try {
+            await client.query('ROLLBACK');
+        } catch {
+            discard = true;
+        }
+        onFailure?.(error, !discard);
         throw error;
     } finally {
-        client.release();
+        client.release(discard);
     }
 }

@@ -16,6 +16,7 @@ export async function login(req: Request, res: Response) {
     const result = await loginService(userData.data);
 
     if (!result) {
+        req.log.warn({ event: 'auth.login_failed' });
         return sendError(res, 401, 'Invalid email or password');
     }
 
@@ -23,6 +24,7 @@ export async function login(req: Request, res: Response) {
 
     setAuthCookies(res, accessToken, refreshToken);
 
+    req.log.info({ event: 'auth.login_succeeded', actor_id: publicUser.user_id });
     return res.status(200).json(publicUser);
 }
 
@@ -53,6 +55,7 @@ export async function refreshToken(req: Request, res: Response) {
     const result = await refreshTokenService(refreshToken);
 
     if (!result.ok) {
+        req.log.warn({ event: 'auth.refresh_failed' });
         if (result.reason === 'SESSION_NOT_FOUND') {
             return sendError(res, 401, 'Session not found');
         }
@@ -89,6 +92,7 @@ export async function logout(req: Request, res: Response) {
         }
     }
 
+    req.log.info({ event: 'auth.logout' });
     res.clearCookie('access_token');
     res.clearCookie('refresh_token');
 

@@ -182,7 +182,8 @@ describe('Cars API', () => {
 
         const response = await request(BASE_URL)
             .delete(`/cars/${car.car_id}`)
-            .set('Cookie', adminCookie);
+            .set('Cookie', adminCookie)
+            .send({ reason: 'Вывод из парка' });
 
         expect(response.status).toBe(200);
 

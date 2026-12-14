@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg';
 import pool from '../db/database.js';
 import type { UpdateUser, NewUserRecord, UsersFilter } from '../schemas/users.schema.js';
-import { withTransaction } from '../db/transaction.js';
 
 export async function getUsers(filters: UsersFilter) {
     const conditions: string[] = [];
@@ -82,7 +81,7 @@ export async function getUsers(filters: UsersFilter) {
     };
 }
 
-export async function createUser(user: NewUserRecord) {
+export async function createUser(user: NewUserRecord, client: PoolClient) {
     const query = `
         INSERT INTO users (
             name,
@@ -109,7 +108,7 @@ export async function createUser(user: NewUserRecord) {
         user.password_hash
     ]
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     return result.rows[0]
 }
@@ -147,7 +146,7 @@ export async function getUserById(id: number) {
     return result.rows[0];
 }
 
-export async function updateUser(id: number, updates: UpdateUser) {
+export async function updateUser(id: number, updates: UpdateUser, client: PoolClient) {
     const fields: string[] = [];
     const values: unknown[] = [];
 
@@ -170,7 +169,7 @@ export async function updateUser(id: number, updates: UpdateUser) {
             phone
     `;
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     return result.rows[0];
 }
@@ -203,7 +202,7 @@ export async function blockUser(
 }
 
 
-export async function unblockUser(id: number) {
+export async function unblockUser(id: number, client: PoolClient) {
 
     const query = `
         UPDATE users u
@@ -222,38 +221,36 @@ export async function unblockUser(id: number) {
             u.created_at,
             u.blocked_at
     `
-    const result = await pool.query(query, [id])
+    const result = await client.query(query, [id])
 
     return result.rows[0];
 }
 
-export async function changeUserPassword(id: number, passwordHash: string) {
+export async function changeUserPassword(id: number, passwordHash: string, client: PoolClient) {
 
-    return withTransaction(async (client) => {
-        const updatePasswordQuery = `
-            UPDATE users
-            SET password_hash = $2
-            WHERE user_id = $1 AND blocked_at IS NULL
-            RETURNING user_id
-        `;
+    const updatePasswordQuery = `
+        UPDATE users
+        SET password_hash = $2
+        WHERE user_id = $1 AND blocked_at IS NULL
+        RETURNING user_id
+    `;
 
-        const updatePasswordResult = await client.query(updatePasswordQuery, [id, passwordHash]);
+    const updatePasswordResult = await client.query(updatePasswordQuery, [id, passwordHash]);
 
-        if (updatePasswordResult.rowCount === 0) {
-            return null;
-        }
+    if (updatePasswordResult.rowCount === 0) {
+        return null;
+    }
 
-        const revokeSessionQuery = `
-            UPDATE refresh_sessions
-            SET revoked_at = NOW()
-            WHERE user_id = $1 AND expire_at > NOW()
-                AND revoked_at IS NULL
-        `;
+    const revokeSessionQuery = `
+        UPDATE refresh_sessions
+        SET revoked_at = NOW()
+        WHERE user_id = $1 AND expire_at > NOW()
+            AND revoked_at IS NULL
+    `;
 
-        await client.query(revokeSessionQuery, [id]);
+    await client.query(revokeSessionQuery, [id]);
 
-        return updatePasswordResult.rows[0];
-    })
+    return updatePasswordResult.rows[0];
 }
 
 export async function returnPassword(id: number) {
@@ -280,4 +277,11 @@ export async function deleteSession(
     `
 
     await client.query(query, [userId])
+}
+
+export async function lockUser(id: number, client: PoolClient) {
+    const result = await client.query(
+        'SELECT name, surname, email, phone FROM users WHERE user_id = $1 FOR UPDATE', [id]
+    );
+    return result.rows[0];
 }

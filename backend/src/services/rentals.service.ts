@@ -15,7 +15,8 @@ import {
 import type { NewRental, NewRentalRecord, UpdateRentalData, RentalsFilter } from '../schemas/rentals.schema.js'
 import { getExtrasByIds } from '../repositories/extras.repository.js';
 import { getSucceededPaymentAmount } from '../repositories/payment.repository.js';
-import { withTransaction } from '../db/transaction.js';
+import type { AuditContext, AuditAction } from '../types/audit.js';
+import { withAudit, diff } from './audit.service.js';
 
 
 export async function getRentals(filters: RentalsFilter) {
@@ -93,8 +94,8 @@ export function calculateRentalPrice(
     return total;
 }
 
-export async function createRental(user_id: number, rental: NewRental) {
-    return withTransaction(async (client) => {
+export async function createRental(user_id: number, rental: NewRental, ctx: AuditContext) {
+    return withAudit(ctx, async (client, record) => {
 
         // проверка начальной даты
         const today = new Date().toLocaleDateString('sv-SE', {
@@ -190,6 +191,11 @@ export async function createRental(user_id: number, rental: NewRental) {
             await addRentalExtras(result.rental_id, extraIds, client);
         }
 
+        record({
+            action: 'rental.created', entity_id: result.rental_id,
+            new_values: { car_id: result.car_id, start_date: result.start_date, end_date: result.end_date,
+                total_price: result.total_price, extras: extraIds, status: 'pending_payment' }
+        });
         return {
             ok: true,
             rental: { ...result, extras }
@@ -199,80 +205,61 @@ export async function createRental(user_id: number, rental: NewRental) {
 
 // Изменение статуса аренды
 async function changeRentalStatus(
-    rentalId: number,
-    expectedStatuses: string[],
-    newStatus: string
+    rentalId: number, expected: string[], status: string, action: AuditAction, ctx: AuditContext
 ) {
-    const rental = await updateRentalStatusRepository(
-        rentalId,
-        expectedStatuses,
-        newStatus
-    );
+    return withAudit(ctx, async (client, record) => {
+        const before = await getRentalForUpdateRepository(rentalId, client);
+        if (!before) return { ok: false, reason: 'RENTAL_NOT_FOUND' } as const;
 
-    if (rental) {
-        return {
-            ok: true,
-            rental
-        };
-    }
-
-    const existingRental = await getRentalByIdRepository(rentalId);
-
-    if (!existingRental) {
-        return {
-            ok: false,
-            reason: 'RENTAL_NOT_FOUND'
-        };
-    }
-
-    return {
-        ok: false,
-        reason: 'INVALID_RENTAL_STATUS'
-    };
+        const rental = await updateRentalStatusRepository(rentalId, expected, status, client);
+        if (!rental) return { ok: false, reason: 'INVALID_RENTAL_STATUS' } as const;
+        record({ action, entity_id: rentalId,
+            old_values: { status: before.status_code }, new_values: { status } });
+        return { ok: true, rental } as const;
+    });
 }
 
-
-export async function confirmRental(rentalId: number) {
+export async function confirmRental(rentalId: number, ctx: AuditContext) {
     const expectedStatuses = ['pending']
     const newStatus = 'confirmed'
     return changeRentalStatus(
         rentalId,
         expectedStatuses,
-        newStatus
+        newStatus, 'rental.confirmed', ctx
     );
 }
 
-export async function rejectRental(rentalId: number) {
+export async function rejectRental(rentalId: number, ctx: AuditContext) {
     const expectedStatuses = ['pending', 'confirmed']
     const newStatus = 'rejected'
     return changeRentalStatus(
         rentalId,
         expectedStatuses,
-        newStatus
+        newStatus, 'rental.rejected', ctx
     );
 }
 
-export async function activateRental(rentalId: number) {
+export async function activateRental(rentalId: number, ctx: AuditContext) {
     const expectedStatuses = ['confirmed']
     const newStatus = 'active'
     return changeRentalStatus(
         rentalId,
         expectedStatuses,
-        newStatus
+        newStatus, 'rental.activated', ctx
     );
 }
 
-export async function completeRental(rentalId: number) {
+export async function completeRental(rentalId: number, ctx: AuditContext) {
     const expectedStatuses = ['active']
     const newStatus = 'completed'
     return changeRentalStatus(
         rentalId,
         expectedStatuses,
-        newStatus
+        newStatus, 'rental.completed', ctx
     );
 }
 
-export async function cancelRental(rentalId: number) {
+export async function cancelRental(rentalId: number, ctx: AuditContext) {
     const expectedStatuses = [
         'pending_payment',
         'pending',
@@ -283,7 +270,7 @@ export async function cancelRental(rentalId: number) {
     return changeRentalStatus(
         rentalId,
         expectedStatuses,
-        newStatus
+        newStatus, 'rental.cancelled', ctx
     );
 }
 
@@ -291,24 +278,27 @@ export async function cancelRental(rentalId: number) {
 
 export async function updateRentalAdmin(
     rentalId: number,
-    data: UpdateRentalData
+    data: UpdateRentalData,
+    ctx: AuditContext
 ) {
-    return updateRentalService(rentalId, data, false);
+    return updateRentalService(rentalId, data, false, ctx);
 }
 
 export async function updateRentalManager(
     rentalId: number,
-    data: UpdateRentalData
+    data: UpdateRentalData,
+    ctx: AuditContext
 ) {
-    return updateRentalService(rentalId, data, true);
+    return updateRentalService(rentalId, data, true, ctx);
 }
 
 async function updateRentalService(
     rentalId: number,
     data: UpdateRentalData,
-    managerRestrictions: boolean
+    managerRestrictions: boolean,
+    ctx: AuditContext
 ) {
-    return withTransaction(async (client) => {
+    return withAudit(ctx, async (client, record) => {
         const rental = await getRentalForUpdateRepository(
             rentalId,
             client
@@ -405,6 +395,11 @@ async function updateRentalService(
                 reason: 'RENTAL_EDIT_NOT_ALLOWED'
             } as const;
         }
+
+        const carDiff = diff(rental, updatedRental, ['car_id']);
+        const dateDiff = diff(rental, updatedRental, ['start_date', 'end_date']);
+        if (carDiff) record({ action: 'rental.car_changed', entity_id: rentalId, ...carDiff });
+        if (dateDiff) record({ action: 'rental.dates_changed', entity_id: rentalId, ...dateDiff });
 
         return {
             ok: true,

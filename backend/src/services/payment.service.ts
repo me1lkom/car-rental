@@ -6,7 +6,8 @@ import {
 import { getPaymentConfig } from '../config/payment.config.js';
 import type { InputPaymentData } from '../types/serviceInput.js';
 import { paymentResponseSchema } from '../schemas/payment.schema.js';
-import { withTransaction } from '../db/transaction.js';
+import type { AuditContext } from '../types/audit.js';
+import { withAudit } from './audit.service.js';
 import { HttpError } from '../middleware/error-handler.js';
 import {
     getPaymentForUpdate as getPaymentForUpdateRepository,
@@ -22,12 +23,12 @@ import {
 import type { PaymentStatusData } from '../schemas/payment.schema.js';
 
 
-export async function createPayment(paymentData: InputPaymentData) {
+export async function createPayment(paymentData: InputPaymentData, ctx: AuditContext) {
 
     const { rental_id, user_id } = paymentData;
     const { return_url, payment_service_url, token } = getPaymentConfig();
 
-    const resultDB = await withTransaction(async (client) => {
+    const resultDB = await withAudit(ctx, async (client, record) => {
 
         const currentRental = await getRentalForUpdateRepository(
             rental_id,
@@ -81,6 +82,12 @@ export async function createPayment(paymentData: InputPaymentData) {
             throw new HttpError(500, 'Failed to create payment');
         }
 
+        record({ action: 'payment.created', entity_id: payment.payment_id,
+            new_values: { status: 'creating', amount: payment.amount, currency: payment.currency },
+            metadata: { rental_id } });
+        record({ action: 'rental.payment_started', entity_id: rental_id,
+            old_values: { status: 'pending_payment' }, new_values: { status: 'payment_in_progress' },
+            metadata: { payment_id: payment.payment_id } });
         return payment;
     });
 
@@ -119,16 +126,21 @@ export async function createPayment(paymentData: InputPaymentData) {
 
         headers: {
             'Authorization': `Bearer ${token}`,
+            'X-Request-Id': ctx.request_id,
             'Content-Type': 'application/json'
         },
 
         body: JSON.stringify(payload),
 
         signal: AbortSignal.timeout(50000)
+    }).catch(error => {
+        ctx.log.error({ event: 'payment.service_error', rental_id });
+        throw error;
     });
 
 
     if (!resultPS.ok) {
+        ctx.log.error({ event: 'payment.service_error', status: resultPS.status, rental_id });
         return {
             ok: false,
             reason: 'PAYMENT_SERVICE_ERROR'
@@ -166,7 +178,13 @@ export async function createPayment(paymentData: InputPaymentData) {
         } as const;
     }
 
-    const updatePaymentResult = await updatePaymentByIdRepository(payment);
+    const updatePaymentResult = await withAudit(ctx, async (client, record) => {
+        const updated = await updatePaymentByIdRepository(payment, client);
+        if (updated) record({ action: 'payment.pending', entity_id: payment.payment_id,
+            old_values: { status: 'creating' }, new_values: { status: 'pending' },
+            metadata: { rental_id } });
+        return updated;
+    });
 
     if (!updatePaymentResult) {
         return {
@@ -182,8 +200,8 @@ export async function createPayment(paymentData: InputPaymentData) {
     } as const;
 }
 
-export async function processPaymentStatus(data: PaymentStatusData) {
-    return withTransaction(async (client) => {
+export async function processPaymentStatus(data: PaymentStatusData, ctx: AuditContext) {
+    return withAudit(ctx, async (client, record) => {
 
         const rental = await getRentalForUpdateRepository(
             data.rental_id,
@@ -208,6 +226,7 @@ export async function processPaymentStatus(data: PaymentStatusData) {
             `${payment.amount}.00` !== data.amount ||
             payment.currency !== data.currency
         ) {
+            ctx.log.error({ event: 'payment.amount_mismatch', payment_id: data.payment_id });
             throw new HttpError(409, 'Payment data mismatch');
         }
 
@@ -234,6 +253,7 @@ export async function processPaymentStatus(data: PaymentStatusData) {
         }
 
         if (rental.total_price !== payment.amount) {
+            ctx.log.error({ event: 'payment.amount_mismatch', payment_id: data.payment_id });
             throw new HttpError(409, 'Rental price mismatch');
         }
 
@@ -259,6 +279,14 @@ export async function processPaymentStatus(data: PaymentStatusData) {
         if (!updatedRental) {
             throw new HttpError(500, 'Failed to update rental');
         }
+
+        record({ action: data.status === 'succeeded' ? 'payment.succeeded' : 'payment.canceled',
+            entity_id: payment.payment_id, old_values: { status: payment.status },
+            new_values: { status: data.status },
+            metadata: { rental_id: rental.rental_id, amount: payment.amount, currency: payment.currency } });
+        record({ action: data.status === 'succeeded' ? 'rental.paid' : 'rental.cancelled',
+            entity_id: rental.rental_id, old_values: { status: rental.status_code },
+            new_values: { status: rentalStatus }, metadata: { payment_id: payment.payment_id } });
     });
 }
 
