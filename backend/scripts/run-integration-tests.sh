@@ -15,7 +15,7 @@ cleanup
 echo "Сборка тестового окружения"
 
 docker compose -f "$COMPOSE_FILE" build --quiet \
-    backend-test integration-tests
+    backend-test payment integration-tests
 
 echo "Запуск PostgreSQL и backend"
 

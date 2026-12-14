@@ -22,14 +22,14 @@ export async function getExtras() {
 }
 
 
-export async function addExtra(data: NewExstraRecord) {
+export async function addExtra(data: NewExstraRecord, client: PoolClient) {
     const query = `
         INSERT INTO extras (code, name, price, pricing_type)
         VALUES ($1, $2, $3, $4)
         RETURNING *
     `
 
-    const result = await pool.query(query, [
+    const result = await client.query(query, [
         data.code,
         data.name,
         data.price,
@@ -57,7 +57,7 @@ export async function getExtrasById(id: number) {
     return result.rows[0];
 }
 
-export async function updateExtras(id: number, data: updateExstraRecord) {
+export async function updateExtras(id: number, data: updateExstraRecord, client: PoolClient) {
     const fields: string[] = []
     const values: unknown[] = []
 
@@ -76,7 +76,7 @@ export async function updateExtras(id: number, data: updateExstraRecord) {
         RETURNING *
     `;
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     return result.rows[0];
 }
@@ -101,4 +101,11 @@ export async function getExtrasByIds(
     const result = await client.query<NewExstraRecord & { extra_id: number }>(query, [extra_ids]);
 
     return result.rows;
+}
+
+export async function lockExtra(id: number, client: PoolClient) {
+    const result = await client.query(
+        'SELECT * FROM extras WHERE extra_id = $1 FOR UPDATE', [id]
+    );
+    return result.rows[0];
 }

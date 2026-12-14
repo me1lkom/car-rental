@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import pool from '../db/database.js';
 import type { NewCar, UpdateCar, CarsFilter } from '../schemas/cars.schema.js';
 
@@ -132,8 +133,8 @@ export async function findCars(filters: CarsFilter) {
 }
 
 
-export async function createCar(car: NewCar) {
-    const result = await pool.query(
+export async function createCar(car: NewCar, client: PoolClient) {
+    const result = await client.query(
         `INSERT INTO cars (
             license_plate,
             brand,
@@ -208,7 +209,7 @@ export async function findCarsById(id: number, includeDeleted = false) {
 }
 
 
-export async function updateCar(id: number, updates: UpdateCar) {
+export async function updateCar(id: number, updates: UpdateCar, client: PoolClient) {
     const fields: string[] = []
     const values: unknown[] = []
 
@@ -226,7 +227,7 @@ export async function updateCar(id: number, updates: UpdateCar) {
         RETURNING *
     `;
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     return result.rows[0];
 }
@@ -239,7 +240,7 @@ export async function temporaryFindAllCars() {
     return result.rows;
 }
 
-export async function deleteCar(id: number) {
+export async function deleteCar(id: number, client: PoolClient) {
     const query = `
         UPDATE cars
         SET deleted_at = CURRENT_TIMESTAMP
@@ -247,19 +248,19 @@ export async function deleteCar(id: number) {
         RETURNING *
     `
 
-    const result = await pool.query(query, [id])
+    const result = await client.query(query, [id])
 
     return result.rows[0];
 }
 
-export async function restoreCar(id: number) {
+export async function restoreCar(id: number, client: PoolClient) {
     const query = `
         UPDATE cars 
         SET deleted_at = NULL
         WHERE car_id = $1
         RETURNING *
     `
-    const result = await pool.query(query, [id])
+    const result = await client.query(query, [id])
 
     return result.rows[0];
 }
@@ -356,4 +357,11 @@ export async function getFavoriteCars(user_id: number) {
     const result = await pool.query(query, [user_id]);
 
     return result.rows;
+}
+
+export async function lockCar(id: number, client: PoolClient) {
+    const result = await client.query(
+        'SELECT * FROM cars WHERE car_id = $1 FOR UPDATE', [id]
+    );
+    return result.rows[0];
 }

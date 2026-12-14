@@ -90,6 +90,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     try {
+        await db.query('DELETE FROM payments WHERE rental_id = ANY($1)', [rentalIds]);
         for (const id of rentalIds) {
             await db.query('DELETE FROM rentals WHERE rental_id = $1', [id]);
         }
@@ -115,11 +116,30 @@ describe('Жизненный цикл аренды', () => {
     test('Полный цикл от оплаты до завершения', async () => {
         const id = await prepareRental();
 
-        const payment = await request(BASE_URL)
-            .post(`/rentals/${id}/mock-payment`)
-            .set('Cookie', adminCookie);
+        const payment = await request(BASE_URL).post('/payments')
+            .set('Cookie', clientCookie).send({ rental_id: id }).expect(201);
+        const { external_payment_id, payment_id } = payment.body;
+        expect(await getStatus(id)).toBe('payment_in_progress');
+        const webhook = () => request('http://payment:3002').post('/webhooks/yookassa')
+            .send({ type: 'notification', event: 'payment.succeeded',
+                object: { id: external_payment_id, status: 'succeeded' } });
+        const callback = await webhook().expect(200);
+        await webhook().expect(200);
 
-        expect(payment.status).toBe(200);
+        const audit = await db.query(`
+            SELECT action, request_id, actor_type FROM audit_logs
+            WHERE (entity_type = 'payment' AND entity_id = $1)
+               OR (entity_type = 'rental' AND entity_id = $2)
+            ORDER BY log_id
+        `, [payment_id, id]);
+        expect(audit.rows.map(row => row.action)).toEqual([
+            'payment.created', 'rental.payment_started', 'payment.pending',
+            'payment.succeeded', 'rental.paid'
+        ]);
+        for (const row of audit.rows.slice(3)) {
+            expect(row.actor_type).toBe('service');
+            expect(row.request_id).toBe(callback.headers['x-request-id']);
+        }
         expect(await getStatus(id)).toBe('pending');
 
         for (const [action, expectedStatus] of [
@@ -147,7 +167,8 @@ describe('Жизненный цикл аренды', () => {
 
         const response = await request(BASE_URL)
             .patch(`/rentals/${id}/${action}`)
-            .set('Cookie', adminCookie);
+            .set('Cookie', adminCookie)
+            .send({ reason: 'Тест смены статуса' });
 
         expect(response.status).toBe(200);
         expect(await getStatus(id)).toBe(expected);
@@ -175,11 +196,10 @@ describe('Жизненный цикл аренды', () => {
             WHERE rental_id = $1
         `, [id]);
 
-        const response = await request(BASE_URL)
-            .post(`/rentals/${id}/mock-payment`)
-            .set('Cookie', adminCookie);
-
-        expect(response.status).toBe(409);
+        await request(BASE_URL).post('/payments')
+            .set('Cookie', clientCookie).send({ rental_id: id }).expect(404);
+        const payments = await db.query('SELECT 1 FROM payments WHERE rental_id = $1', [id]);
+        expect(payments.rowCount).toBe(0);
         expect(await getStatus(id)).toBe('pending_payment');
     });
 

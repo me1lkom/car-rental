@@ -18,6 +18,17 @@ services:
       timeout: 3s
       retries: 10
 
+  payment:
+    build: ../payment
+    environment:
+      INTERNAL_SERVICE_TOKEN: audit-test-internal
+      BACKEND_SERVICE_URL: http://backend-test:3000
+      YOOKASSA_SHOP_ID: test
+      YOOKASSA_SECRET_KEY: test
+    volumes:
+      - ./tests/integration/helpers/yookassa-mock.mjs:/app/mock.mjs:ro
+    command: node --import ./mock.mjs dist/index.js
+
   backend-test:
     build: .
 
@@ -28,6 +39,9 @@ services:
       DB_PASSWORD: test_password
       DB_NAME: car_rental_test
 
+      INTERNAL_SERVICE_TOKEN: audit-test-internal
+      PAYMENT_SERVICE_URL: http://payment:3002
+      PAYMENT_RETURN_URL: https://example.com
       DATABASE_URL: postgresql://test_user:test_password@postgres-test:5432/car_rental_test
 
       JWT_SECRET_KEY: integration-test-secret
@@ -35,6 +49,8 @@ services:
       REFRESH_TOKEN_TTL_SECONDS: 604800
 
     depends_on:
+      payment:
+        condition: service_started
       postgres-test:
         condition: service_healthy
 

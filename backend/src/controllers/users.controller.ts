@@ -1,3 +1,4 @@
+import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from "express";
 import {
     getUsers as getUserService,
@@ -34,7 +35,7 @@ export async function createUser(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid user data', result.error.issues);
     }
 
-    const creation = await createUserService(result.data);
+    const creation = await createUserService(result.data, auditContext(req));
 
     if (!creation.ok) {
         return sendError(res, 409, creation.reason === 'EMAIL_ALREADY_EXISTS'
@@ -78,7 +79,7 @@ export async function updateUser(req: Request, res: Response) {
         return sendError(res, 400, 'No fields to update');
     }
 
-    const user = await updateUserService(id, result.data);
+    const user = await updateUserService(id, result.data, auditContext(req));
 
     if (!user) {
         return sendError(res, 404, 'User not found');
@@ -95,7 +96,7 @@ export async function blockUser(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid user id');
     }
 
-    const result = await blockUserService(id);
+    const result = await blockUserService(id, auditContext(req, 'required'));
 
     if (!result.ok) {
         if (result.reason === 'INVALID_USER_BLOCK') {
@@ -113,7 +114,7 @@ export async function unblockUser(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid user id');
     }
 
-    const user = await unblockUserService(id);
+    const user = await unblockUserService(id, auditContext(req, 'optional'));
 
     if (!user) {
         return sendError(res, 404, 'User not found');
@@ -135,7 +136,7 @@ export async function changeUserPassword(req: Request, res: Response) {
         return sendError(res, 400, 'Invalid user id');
     }
 
-    const changeeResult = await changeUserPasswordService(id, result.data);
+    const changeeResult = await changeUserPasswordService(id, result.data, auditContext(req));
 
     if (!changeeResult.ok) {
         if (changeeResult.reason === 'USER_NOT_FOUND') {

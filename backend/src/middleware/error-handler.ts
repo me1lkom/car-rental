@@ -19,6 +19,10 @@ export function sendError(
     message: string,
     details?: unknown
 ) {
+    if (status === 403 || (status === 409 && message !== 'Selected dates are unavailable' && message !== 'Dates unavailable')) {
+        res.req.log.warn({ event: status === 403 ? 'auth.access_denied' : 'operation.denied',
+            actor_id: res.req.user?.user_id, status });
+    }
     return res.status(status).json({
         error: message,
         ...(details !== undefined ? { details } : {})
@@ -48,7 +52,7 @@ export const errorHandler: ErrorRequestHandler = (
         return sendError(res, 400, 'Invalid JSON');
     }
 
-    console.error(err);
+    req.log.error({ event: 'request.failed', status: 500 });
 
     return sendError(res, 500, 'Internal server error');
 };

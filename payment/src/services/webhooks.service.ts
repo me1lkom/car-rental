@@ -4,7 +4,7 @@ import { sendPaymentStatus } from '../clients/backend.client.js';
 
 
 export async function handleYooKassaWebhook(
-    data: YooKassaWebhookData
+    data: YooKassaWebhookData, requestId: string
 ) {
     const payment = await checkPaymentStatusYooKassa(data.object.id);
 
@@ -35,7 +35,7 @@ export async function handleYooKassaWebhook(
         currency: payment.amount.currency
     };
 
-    await sendPaymentStatus(payload);
+    await sendPaymentStatus(payload, requestId);
 
     return 'processed';
 }

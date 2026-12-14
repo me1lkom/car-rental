@@ -1,3 +1,4 @@
+import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from "express";
 import {
     createPayment as createPaymentService,
@@ -33,7 +34,7 @@ export async function createPayment(req: Request, res: Response) {
     const result = await createPaymentService({
         ...validations.data,
         user_id
-    })
+    }, auditContext(req))
 
     if (!result.ok) {
         switch (result.reason) {
@@ -75,7 +76,7 @@ export async function processPaymentStatus(
         );
     }
 
-    await processPaymentStatusService(validation.data);
+    await processPaymentStatusService(validation.data, { ...auditContext(req), actor_type: 'service' });
 
     return res.status(200).end();
 }

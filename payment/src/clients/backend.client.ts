@@ -10,7 +10,7 @@ type PaymentStatusData = {
     currency: string;
 };
 
-export async function sendPaymentStatus(data: PaymentStatusData) {
+export async function sendPaymentStatus(data: PaymentStatusData, requestId: string) {
 
     const { backendUrl, token } = getBackendConfig();
 
@@ -21,6 +21,7 @@ export async function sendPaymentStatus(data: PaymentStatusData) {
 
             headers: {
                 'Authorization': `Bearer ${token}`,
+                'X-Request-Id': requestId,
                 'Content-Type': 'application/json'
             },
 

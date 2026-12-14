@@ -1,3 +1,4 @@
+import { history } from '../controllers/audit.controller.js';
 import { Router } from 'express';
 import {
     getRentals, 
@@ -24,6 +25,7 @@ router.get('/', checkAuth,  checkRole('manager', 'admin'), getRentals);
 router.post('/', checkAuth, createRental);
 router.get('/my', checkAuth, getMyRentals);
 
+router.get('/:id/history', checkAuth, checkRole('manager', 'admin'), history);
 router.get('/:id', checkAuth, getRentalById);
 
 // Изменение статусов

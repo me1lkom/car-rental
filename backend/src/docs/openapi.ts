@@ -7,7 +7,7 @@ type ApiParameter = {
     description?: string;
 };
 type EndpointOptions = {
-    tag: 'Auth' | 'Users' | 'Cars' | 'Rentals';
+    tag: 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals';
     summary: string;
     description?: string;
     security?: 'cookieAuth' | 'refreshCookie';
@@ -54,6 +54,7 @@ function endpoint({
 }: EndpointOptions) {
     const responses: Record<string, unknown> = {
         [status]: {
+            headers: { 'X-Request-Id': { schema: { type: 'string', format: 'uuid' } } },
             description: status === 204 ? 'Успешно, без тела ответа' : 'Успешный ответ',
             ...(responseSchema ? { content: { 'application/json': { schema: responseSchema } } } : {})
         }
@@ -73,6 +74,23 @@ function endpoint({
         responses
     };
 }
+
+const reason = { type: 'string', minLength: 1, maxLength: 500, description: 'Причина без персональных данных' };
+const reasonBody = objectOf({ reason }, ['reason']);
+const auditPagination = [
+    query('limit', { ...positiveId, maximum: 100, default: 50 }),
+    query('offset', { type: 'integer', minimum: 0, default: 0 })
+];
+const changes = { type: 'object', additionalProperties: true, nullable: true };
+const eventFields = {
+    action: str, old_values: changes, new_values: changes,
+    reason: { ...reason, nullable: true }, created_at: { type: 'string', format: 'date-time' }
+};
+const auditList = (entry: Schema) => objectOf({
+    items: arrayOf(entry), pagination: objectOf({
+        total: int, limit: int, offset: int, has_more: { type: 'boolean' }
+    })
+});
 
 const carProperties = {
     license_plate: str,
@@ -175,6 +193,7 @@ export const openapiDocument = {
         { name: 'Auth', description: 'Регистрация, вход и управление токенами' },
         { name: 'Users', description: 'Профили пользователей и администрирование' },
         { name: 'Cars', description: 'Каталог и управление автомобилями' },
+        { name: 'Audit', description: 'Журнал изменений и история аренды' },
         { name: 'Rentals', description: 'Заявки, оплата и управление арендой' }
     ],
     components: {
@@ -223,7 +242,13 @@ export const openapiDocument = {
                 newPassword: { type: 'string', format: 'password', minLength: 8 }
             }, ['currentPassword', 'newPassword']),
             CarCreate: objectOf(carProperties, carFieldsRequired),
-            CarUpdate: objectOf(carProperties),
+            AuditEntry: objectOf({
+                ...eventFields, log_id: { type: 'string', pattern: '^[0-9]+$' },
+                actor_type: str, actor_id: { ...int, nullable: true }, actor_role: { ...str, nullable: true },
+                entity_type: str, entity_id: positiveId, request_id: { type: 'string', format: 'uuid' },
+                metadata: changes
+            }),
+            CarUpdate: objectOf({ ...carProperties, reason }),
             Car: objectOf({
                 car_id: positiveId,
                 ...carProperties,
@@ -254,8 +279,8 @@ export const openapiDocument = {
                 return_address: rentalAddress, return_time: rentalTime
             }, ['car_id', 'start_date', 'end_date']),
             RentalUpdate: {
-                ...objectOf({ car_id: positiveId, start_date: date, end_date: date }),
-                minProperties: 1,
+                ...objectOf({ car_id: positiveId, start_date: date, end_date: date, reason }, ['reason']),
+                minProperties: 2,
                 additionalProperties: false,
                 description: 'Требуется успешный платёж на сумму аренды. Срок и сумма не меняются. ' +
                     'Нельзя передавать user_id и total_price. В ожидании и в процессе оплаты правки запрещены.'
@@ -292,6 +317,33 @@ export const openapiDocument = {
         }
     },
     paths: {
+        '/audit': {
+            get: endpoint({
+                tag: 'Audit', summary: 'Журнал действий (admin)', security: 'cookieAuth',
+                description: 'Даты включительно по Москве. Сортировка от новых событий к старым.',
+                parameters: [...auditPagination, query('actor_id', positiveId), query('actor_role', str),
+                    query('actor_type', str), query('action', str), query('entity_type', str),
+                    query('entity_id', positiveId), query('request_id', { type: 'string', format: 'uuid' }),
+                    query('date_from', date), query('date_to', date)],
+                response: auditList(schemaRef('AuditEntry')), errors: [400, 401, 403]
+            })
+        },
+        '/audit/{id}': {
+            get: endpoint({
+                tag: 'Audit', summary: 'Запись журнала (admin)', security: 'cookieAuth',
+                parameters: [{ ...idParameter, schema: { type: 'string', pattern: '^[1-9][0-9]*$' } }],
+                response: schemaRef('AuditEntry'), errors: [400, 401, 403, 404]
+            })
+        },
+        '/rentals/{id}/history': {
+            get: endpoint({
+                tag: 'Audit', summary: 'Рабочая история аренды (manager/admin)', security: 'cookieAuth',
+                parameters: [idParameter, ...auditPagination], errors: [400, 401, 403, 404],
+                response: auditList(objectOf({ ...eventFields, actor: objectOf({
+                    role: str, name: { ...str, nullable: true }
+                }) }))
+            })
+        },
         '/auth/registration': {
             post: endpoint({
                 tag: 'Auth', summary: 'Регистрация пользователя', body: schemaRef('UserCreate'),
@@ -388,12 +440,14 @@ export const openapiDocument = {
         },
         '/users/{id}/block': {
             patch: endpoint({
+                body: reasonBody,
                 tag: 'Users', summary: 'Заблокировать пользователя (admin)', security: 'cookieAuth',
                 parameters: [idParameter], response: schemaRef('User'), errors: [400, 401, 403, 404]
             })
         },
         '/users/{id}/unblock': {
             patch: endpoint({
+                description: 'Допускается необязательное поле reason в теле запроса.',
                 tag: 'Users', summary: 'Разблокировать пользователя (admin)', security: 'cookieAuth',
                 parameters: [idParameter], response: schemaRef('User'), errors: [400, 401, 403, 404]
             })
@@ -444,6 +498,7 @@ export const openapiDocument = {
                 response: schemaRef('Car'), errors: [400, 401, 403, 404]
             }),
             delete: endpoint({
+                body: reasonBody,
                 tag: 'Cars', summary: 'Мягкое удаление автомобиля (admin)', security: 'cookieAuth',
                 parameters: [idParameter], response: schemaRef('Car'), errors: [400, 401, 403, 404]
             })
@@ -540,6 +595,7 @@ export const openapiDocument = {
         },
         '/rentals/{id}/reject': {
             patch: endpoint({
+                body: reasonBody,
                 tag: 'Rentals', summary: 'Отклонить аренду (manager/admin)', security: 'cookieAuth',
                 description: 'pending/confirmed → rejected', parameters: [idParameter],
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
@@ -561,6 +617,7 @@ export const openapiDocument = {
         },
         '/rentals/{id}/cancel': {
             patch: endpoint({
+                body: reasonBody,
                 tag: 'Rentals', summary: 'Отменить аренду (manager/admin)', security: 'cookieAuth',
                 description: 'pending_payment/pending/confirmed/active → cancelled',
                 parameters: [idParameter], response: schemaRef('RentalStatusResult'),

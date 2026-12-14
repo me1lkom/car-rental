@@ -374,7 +374,7 @@ describe('Дополнительные услуги аренды', () => {
 function editRental(id, role, data) {
     return request(BASE_URL).patch('/rentals/' + id + '/' + role)
         .set('Cookie', role === 'admin' ? adminCookie : managerCookie)
-        .send(data);
+        .send({ reason: 'Перенос по заявке', ...data });
 }
 
 async function recordPayment(id, difference = 0) {

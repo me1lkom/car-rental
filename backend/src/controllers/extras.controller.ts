@@ -1,3 +1,4 @@
+import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from 'express';
 import {
     getExtras as getExtrasService,
@@ -31,7 +32,7 @@ export async function addExtra(req: Request, res: Response) {
         );
     }
 
-    const result = await addExtraService(validation.data);
+    const result = await addExtraService(validation.data, auditContext(req));
 
     return res.status(201).json(result);
 }
@@ -82,7 +83,7 @@ export async function updateExtras(req: Request, res: Response) {
         );
     }
 
-    const result = await updateExtrasService(id, validation.data);
+    const result = await updateExtrasService(id, validation.data, auditContext(req));
 
     if (!result.ok) {
         return sendError(res, 404, 'Extra not found');

@@ -1,6 +1,9 @@
+import type { AuditContext } from '../types/audit.js';
+import { withAudit } from './audit.service.js';
 
 import type { NewUser, UpdateUser, NewUserRecord, PasswordChange, UsersFilter } from '../schemas/users.schema.js';
 import {
+    lockUser,
     getUsers as getUsersRepository,
     createUser as createUserRepository,
     getUserById as getUserByIdRepository,
@@ -12,7 +15,7 @@ import {
     returnPassword as returnPasswordRepository
 } from '../repositories/users.repository.js';
 import bcrypt from 'bcrypt';
-import { withTransaction } from '../db/transaction.js';
+
 
 
 export async function getUsers(filters: UsersFilter) {
@@ -29,7 +32,7 @@ export async function getUsers(filters: UsersFilter) {
     };
 }
 
-export async function createUser(user: NewUser) {
+export async function createUser(user: NewUser, ctx: AuditContext) {
 
     const passwordHash = await bcrypt.hash(user.password, 12);
 
@@ -41,7 +44,12 @@ export async function createUser(user: NewUser) {
     };
 
     try {
-        const createdUser = await createUserRepository(userRecord);
+        const createdUser = await withAudit(ctx, async (client, record) => {
+            const created = await createUserRepository(userRecord, client);
+            record({ action: ctx.actor_type === 'user' ? 'user.created' : 'user.registered',
+                entity_id: created.user_id });
+            return created;
+        });
 
         return {
             ok: true,
@@ -77,12 +85,22 @@ export async function getUserById(id: number) {
     return await getUserByIdRepository(id);
 }
 
-export async function updateUser(id: number, updates: UpdateUser) {
-    return await updateUserRepository(id, updates);
+export async function updateUser(id: number, updates: UpdateUser, ctx: AuditContext) {
+    return withAudit(ctx, async (client, record) => {
+        const before = await lockUser(id, client);
+        const user = await updateUserRepository(id, updates, client);
+        if (!user) return user;
+        const fields = ['name', 'surname', 'email', 'phone'].filter(key => before[key] !== user[key]);
+        if (fields.length) record({
+            action: fields.some(f => f === 'email' || f === 'phone') ? 'user.contacts_changed' : 'user.updated',
+            entity_id: id, metadata: { changed_fields: fields }
+        });
+        return user;
+    });
 }
 
-export async function blockUser(id: number) {
-    return withTransaction(async (client) => {
+export async function blockUser(id: number, ctx: AuditContext) {
+    const result = await withAudit(ctx, async (client, record) => {
         const blockUser = await blockUserRepository(id, client);
         if (!blockUser) {
             return {
@@ -92,21 +110,29 @@ export async function blockUser(id: number) {
         };
 
         await deleteSessionRepository(id, client);
+        record({ action: 'user.blocked', entity_id: id,
+            old_values: { blocked: false }, new_values: { blocked: true } });
 
         return {
             ok: true,
             user: blockUser
         } as const;
 
-    })
-
+    });
+    if (result.ok) ctx.log.info({ event: 'auth.session_revoked', entity_id: id });
+    return result;
 }
 
-export async function unblockUser(id: number) {
-    return await unblockUserRepository(id);
+export async function unblockUser(id: number, ctx: AuditContext) {
+    return withAudit(ctx, async (client, record) => {
+        const user = await unblockUserRepository(id, client);
+        if (user) record({ action: 'user.unblocked', entity_id: id,
+            old_values: { blocked: true }, new_values: { blocked: false } });
+        return user;
+    });
 }
 
-export async function changeUserPassword(id: number, password: PasswordChange) {
+export async function changeUserPassword(id: number, password: PasswordChange, ctx: AuditContext) {
     const userData = await returnPasswordRepository(id);
 
     if (!userData) {
@@ -128,7 +154,11 @@ export async function changeUserPassword(id: number, password: PasswordChange) {
     const passwordHash = await bcrypt.hash(password.newPassword, 12);
 
 
-    const result = await changeUserPasswordRepository(id, passwordHash);
+    const result = await withAudit(ctx, async (client, record) => {
+        const user = await changeUserPasswordRepository(id, passwordHash, client);
+        if (user) record({ action: 'user.password_changed', entity_id: id });
+        return user;
+    });
 
     if (!result) {
         return {
@@ -137,6 +167,7 @@ export async function changeUserPassword(id: number, password: PasswordChange) {
         } as const;
     }
 
+    ctx.log.info({ event: 'auth.session_revoked', entity_id: id });
     return {
         ok: true,
         user: result
