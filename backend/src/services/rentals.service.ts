@@ -6,15 +6,15 @@ import {
     findConflictingRentals as findConflictingRentalsRepository,
     createRental as createRentalRepository,
     addRentalExtras,
-    getRentalExtraIds,
+    getCarsForRentalEdit,
     updateRentalStatus as updateRentalStatusRepository,
     updateRentalManager as updateRentalManagerRepository,
     updateRental as updateRentalRepository,
-    getRentalForUpdate as getRentalForUpdateRepository,
-    rentalUserExists as rentalUserExistsRepository
+    getRentalForUpdate as getRentalForUpdateRepository
 } from '../repositories/rentals.repository.js';
 import type { NewRental, NewRentalRecord, UpdateRentalData, RentalsFilter } from '../schemas/rentals.schema.js'
 import { getExtrasByIds } from '../repositories/extras.repository.js';
+import { getSucceededPaymentAmount } from '../repositories/payment.repository.js';
 import { withTransaction } from '../db/transaction.js';
 
 
@@ -321,126 +321,81 @@ async function updateRentalService(
             } as const;
         }
 
-        if (rental.status_code === 'payment_in_progress') {
-            return {
-                ok: false,
-                reason: 'RENTAL_EDIT_NOT_ALLOWED'
-            } as const;
+        const denied = { ok: false, reason: 'RENTAL_EDIT_NOT_ALLOWED' } as const;
+        const status = rental.status_code;
+        const beforePickup = status === 'pending' || status === 'confirmed';
+
+        if (!beforePickup && (managerRestrictions || !['active', 'completed'].includes(status))) {
+            return denied;
+        }
+
+        // Во время аренды разрешена только замена авто, после завершения — только даты.
+        if (status === 'active' && (data.start_date !== undefined || data.end_date !== undefined)) {
+            return denied;
+        }
+        if (status === 'completed' && data.car_id !== undefined) {
+            return denied;
         }
 
         const carId = data.car_id ?? rental.car_id;
         const startDate = data.start_date ?? rental.start_date;
         const endDate = data.end_date ?? rental.end_date;
 
-        const today = new Intl.DateTimeFormat('sv-SE', {
-            timeZone: 'Europe/Moscow',
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit'
-        }).format(new Date());
-
-        if (managerRestrictions && endDate < today) {
-            return {
-                ok: false,
-                reason: 'RENTAL_EDIT_NOT_ALLOWED'
-            } as const;
-        }
-
         if (startDate > endDate) {
-            return {
-                ok: false,
-                reason: 'INVALID_DATES'
-            } as const;
+            return { ok: false, reason: 'INVALID_DATES' } as const;
         }
 
-        if (data.user_id !== undefined) {
-            const userExists = await rentalUserExistsRepository(
-                data.user_id,
-                client
-            );
-
-            if (!userExists) {
-                return {
-                    ok: false,
-                    reason: 'USER_NOT_FOUND'
-                } as const;
-            }
+        // Обе даты должны сдвинуться на одинаковое число дней.
+        if (Date.parse(startDate) - Date.parse(rental.start_date) !==
+            Date.parse(endDate) - Date.parse(rental.end_date)) {
+            return { ok: false, reason: 'DURATION_CHANGE_NOT_ALLOWED' } as const;
         }
 
-        const scheduleChanged =
-            carId !== rental.car_id ||
-            startDate !== rental.start_date ||
-            endDate !== rental.end_date;
-
-        const updateData: UpdateRentalData = { ...data };
-
-        const extraIds = scheduleChanged || data.total_price !== undefined
-            ? await getRentalExtraIds(rentalId, client)
-            : [];
-
-        if (extraIds.length && data.total_price !== undefined) {
-            return { ok: false, reason: 'MANUAL_PRICE_WITH_EXTRAS' } as const;
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+        if (managerRestrictions && (rental.end_date < today || endDate < today)) {
+            return denied;
         }
 
-        if (scheduleChanged) {
-            const car = await getCarForUpdateRepository(
-                carId,
-                client
-            );
+        const paid = await getSucceededPaymentAmount(rentalId, client);
+        if (paid === null || paid !== rental.total_price) {
+            return { ok: false, reason: 'PAYMENT_MISMATCH' } as const;
+        }
 
-            if (!car) {
-                return {
-                    ok: false,
-                    reason: 'CAR_NOT_FOUND'
-                } as const;
-            }
+        if (carId !== rental.car_id || startDate !== rental.start_date) {
+            // Для исправления истории текущий статус автомобиля не имеет значения.
+            if (status !== 'completed') {
+                const cars = await getCarsForRentalEdit(rental.car_id, carId, client);
+                const car = cars.find(row => row.car_id === carId);
+                if (!car || car.deleted_at !== null) {
+                    return { ok: false, reason: 'CAR_NOT_FOUND' } as const;
+                }
+                if (car.status !== 'available') {
+                    return { ok: false, reason: 'CAR_UNAVAILABLE' } as const;
+                }
 
-            if (car.status !== 'available') {
-                return {
-                    ok: false,
-                    reason: 'CAR_UNAVAILABLE'
-                } as const;
+                const original = cars.find(row => row.car_id === rental.car_id);
+                if (managerRestrictions && original?.price_per_day !== car.price_per_day) {
+                    return { ok: false, reason: 'CAR_RATE_MISMATCH' } as const;
+                }
             }
 
             const hasConflict = await findConflictingRentalsRepository(
-                carId,
-                startDate,
-                endDate,
-                client,
-                rentalId
+                carId, startDate, endDate, client, rentalId
             );
-
             if (hasConflict) {
-                return {
-                    ok: false,
-                    reason: 'DATES_UNAVAILABLE'
-                } as const;
-            }
-
-            if (data.total_price === undefined) {
-                const extras = extraIds.length ? await getExtrasByIds(extraIds, client) : [];
-                updateData.total_price = calculateRentalPrice(
-                    Number(car.price_per_day),
-                    startDate,
-                    endDate,
-                    extras
-                );
-
-                if (updateData.total_price > 2147483647) {
-                    return { ok: false, reason: 'PRICE_OVERFLOW' } as const;
-                }
+                return { ok: false, reason: 'DATES_UNAVAILABLE' } as const;
             }
         }
 
         const updatedRental = managerRestrictions
             ? await updateRentalManagerRepository(
                 rentalId,
-                updateData,
+                data,
                 client
             )
             : await updateRentalRepository(
                 rentalId,
-                updateData,
+                data,
                 client
             );
 

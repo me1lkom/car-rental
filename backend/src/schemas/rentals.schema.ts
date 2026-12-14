@@ -47,11 +47,9 @@ export const NewRentalRecordSchema = z.object({
 export type NewRentalRecord = z.infer<typeof NewRentalRecordSchema>
 
 export const updateRentalSchema = z.object({
-    user_id: z.number().int().positive(),
-    car_id: z.number().int().positive(),
+    car_id: z.number().int().positive().max(2147483647),
     start_date: z.iso.date(),
-    end_date: z.iso.date(),
-    total_price: z.number().int().nonnegative().max(200000)
+    end_date: z.iso.date()
 })
     .partial()
     .strict()
