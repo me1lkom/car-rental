@@ -246,17 +246,17 @@ async function updateRental(
         case 'RENTAL_NOT_FOUND':
             return sendError(res, 404, 'Rental not found');
 
-        case 'USER_NOT_FOUND':
-            return sendError(res, 404, 'User not found');
-
         case 'CAR_NOT_FOUND':
             return sendError(res, 404, 'Car not found');
 
-        case 'MANUAL_PRICE_WITH_EXTRAS':
-            return sendError(res, 400, 'Cannot override total price for rentals with extras');
+        case 'DURATION_CHANGE_NOT_ALLOWED':
+            return sendError(res, 409, 'Rental duration cannot be changed');
 
-        case 'PRICE_OVERFLOW':
-            return sendError(res, 400, 'Rental price is too large');
+        case 'PAYMENT_MISMATCH':
+            return sendError(res, 409, 'Matching successful payment required');
+
+        case 'CAR_RATE_MISMATCH':
+            return sendError(res, 409, 'Replacement car must have the same daily rate');
 
         case 'INVALID_DATES':
             return sendError(res, 400, 'Invalid rental dates');

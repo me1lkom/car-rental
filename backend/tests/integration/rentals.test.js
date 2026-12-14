@@ -84,6 +84,11 @@ afterAll(async () => {
     try {
         if (createdCarIds.length > 0) {
             await db.query(
+                'DELETE FROM payments WHERE rental_id IN (SELECT rental_id FROM rentals WHERE car_id = ANY($1::int[]))',
+                [createdCarIds]
+            );
+
+            await db.query(
                 'DELETE FROM rentals WHERE car_id = ANY($1::int[])',
                 [createdCarIds]
             );
@@ -345,16 +350,144 @@ describe('Дополнительные услуги аренды', () => {
         expect(result.rowCount).toBe(0);
     });
 
-    test.each(['admin', 'manager'])('Пересчёт через /%s сохраняет услуги', async role => {
+    test.each(['admin', 'manager'])('Перенос через /%s сохраняет оплату и услуги', async role => {
         const car = await prepareCar();
         const { body } = await book(car, ['child_seat', 'additional_driver']).expect(201);
-        const cookie = role === 'admin' ? adminCookie : managerCookie;
-        const path = '/rentals/' + body.rental_id + '/' + role;
-        await request(BASE_URL).patch(path).set('Cookie', cookie)
-            .send({ total_price: 1 }).expect(400);
-        const result = await request(BASE_URL).patch(path).set('Cookie', cookie)
-            .send({ end_date: dateInDays(30) }).expect(200);
-        expect(result.body.rental.total_price).toBe(4300);
+        const id = body.rental_id;
+        const dates = { start_date: dateInDays(35), end_date: dateInDays(37) };
+        await editRental(id, role, dates).expect(409);
+        await db.query(`
+            UPDATE rentals SET status_id = (SELECT status_id FROM rental_statuses WHERE code = 'pending'),
+                hold_expires_at = NULL WHERE rental_id = $1
+        `, [id]);
+        await recordPayment(id);
+        await db.query('UPDATE cars SET price_per_day = 4500 WHERE car_id = $1', [car.car_id]);
+
+        const result = await editRental(id, role, dates).expect(200);
+        expect(result.body.rental).toMatchObject({ ...dates, total_price: 10900 });
+        const detail = await request(BASE_URL).get('/rentals/' + id).set('Cookie', clientCookie).expect(200);
+        expect(detail.body.extras).toEqual(body.extras);
+        expect(detail.body.total_price).toBe(10900);
+    });
+});
+
+function editRental(id, role, data) {
+    return request(BASE_URL).patch('/rentals/' + id + '/' + role)
+        .set('Cookie', role === 'admin' ? adminCookie : managerCookie)
+        .send(data);
+}
+
+async function recordPayment(id, difference = 0) {
+    await db.query(`
+        INSERT INTO payments (rental_id, amount, status, paid_at)
+        SELECT rental_id, total_price + $2, 'succeeded', NOW()
+        FROM rentals WHERE rental_id = $1
+    `, [id, difference]);
+}
+
+describe('Ограничения редактирования аренды', () => {
+    const move = (start) => ({ start_date: dateInDays(start), end_date: dateInDays(start + 2) });
+
+    async function paidRental(status, start = 10) {
+        const car = await prepareCar();
+        const id = await prepareRental(car.car_id, start, start + 2, status);
+        await recordPayment(id);
+        return { id, car };
+    }
+
+    async function replacement(price) {
+        const car = await prepareCar();
+        await db.query('UPDATE cars SET price_per_day = $1 WHERE car_id = $2', [price, car.car_id]);
+        return { car_id: car.car_id };
+    }
+
+    test.each(['admin', 'manager'])('Закрытые статусы и истёкший резерв через /%s', async role => {
+        const car = await prepareCar();
+        for (const status of ['pending_payment', 'payment_in_progress', 'cancelled', 'rejected']) {
+            const id = await prepareRental(car.car_id, 10, 12, status);
+            if (status === 'pending_payment') {
+                await db.query("UPDATE rentals SET hold_expires_at = NOW() - INTERVAL '1 minute' WHERE rental_id = $1", [id]);
+            }
+            const result = await editRental(id, role, move(20)).expect(409);
+            expect(result.body.error).toBe('Rental cannot be edited');
+        }
+    });
+
+    test.each(['admin', 'manager'])('Нельзя изменить владельца, сумму или срок через /%s', async role => {
+        const { id } = await paidRental('confirmed');
+        await editRental(id, role, { user_id: adminId }).expect(400);
+        await editRental(id, role, { ...move(15), total_price: 9000 }).expect(400);
+        await editRental(id, role, { end_date: dateInDays(13) }).expect(409);
+        await editRental(id, role, { start_date: dateInDays(11) }).expect(409);
+        await editRental(id, role, { start_date: dateInDays(14) }).expect(400);
+        const { rows } = await db.query('SELECT user_id, total_price, start_date::text, end_date::text FROM rentals WHERE rental_id = $1', [id]);
+        expect(rows[0]).toEqual({ user_id: userId, total_price: 9000, ...move(10) });
+    });
+
+    test.each(['pending', 'confirmed'])('Замена до выдачи в статусе %s', async status => {
+        const { id } = await paidRental(status);
+        await editRental(id, 'manager', await replacement(3000)).expect(200);
+        for (const price of [5000, 1000]) {
+            const target = await replacement(price);
+            await editRental(id, 'manager', target).expect(409);
+            const result = await editRental(id, 'admin', target).expect(200);
+            expect(result.body.rental).toMatchObject({ ...target, total_price: 9000, user_id: userId });
+        }
+    });
+
+    test('Активная аренда — только администратор и только замена автомобиля', async () => {
+        const { id } = await paidRental('active');
+        const target = await replacement(5000);
+        await editRental(id, 'manager', target).expect(409);
+        await editRental(id, 'admin', { ...target, ...move(15) }).expect(409);
+        const result = await editRental(id, 'admin', target).expect(200);
+        expect(result.body.rental).toMatchObject({ ...target, total_price: 9000, ...move(10) });
+    });
+
+    test('Завершённая аренда — администратор исправляет только даты', async () => {
+        const { id, car } = await paidRental('completed', -20);
+        await editRental(id, 'manager', move(-15)).expect(409);
+        await editRental(id, 'admin', await replacement(3000)).expect(409);
+        await editRental(id, 'admin', { end_date: dateInDays(-17) }).expect(409);
+        const result = await editRental(id, 'admin', move(-15)).expect(200);
+        expect(result.body.rental).toMatchObject({ ...move(-15), car_id: car.car_id, total_price: 9000 });
+    });
+
+    test('Нет успешного платежа или сумма отличается', async () => {
+        const car = await prepareCar();
+        const id = await prepareRental(car.car_id, 10, 12);
+        await editRental(id, 'admin', move(15)).expect(409);
+        await recordPayment(id, -1);
+        await editRental(id, 'admin', move(15)).expect(409);
+    });
+
+    test('Менеджер не может обойти ограничение тарифа через маршрут администратора', async () => {
+        const { id } = await paidRental('confirmed');
+        const target = await replacement(5000);
+        await request(BASE_URL).patch('/rentals/' + id + '/admin')
+            .set('Cookie', managerCookie).send(target).expect(403);
+    });
+
+    test('Две аренды на те же даты нельзя одновременно перенести на один автомобиль', async () => {
+        const first = await paidRental('confirmed');
+        const second = await paidRental('confirmed');
+        const target = await replacement(3000);
+        const results = await Promise.all([
+            editRental(first.id, 'admin', target),
+            editRental(second.id, 'manager', target)
+        ]);
+        expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+        const saved = await db.query('SELECT rental_id FROM rentals WHERE car_id = $1', [target.car_id]);
+        expect(saved.rowCount).toBe(1);
+    });
+
+    test('Нельзя заменить на занятый или недоступный автомобиль', async () => {
+        const { id } = await paidRental('pending');
+        const target = await replacement(3000);
+        await prepareRental(target.car_id, 11, 12, 'confirmed');
+        await editRental(id, 'admin', target).expect(409);
+        await db.query("UPDATE cars SET status = 'maintenance' WHERE car_id = $1", [target.car_id]);
+        await editRental(id, 'admin', { ...target, ...move(20) }).expect(409);
     });
 });
 

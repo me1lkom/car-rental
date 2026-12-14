@@ -378,15 +378,6 @@ export async function createRental(
     return result.rows[0];
 }
 
-export async function getRentalExtraIds(rentalId: number, client: PoolClient) {
-    const result = await client.query<{ extra_id: number }>(
-        'SELECT extra_id FROM rental_extras WHERE rental_id = $1',
-        [rentalId]
-    );
-
-    return result.rows.map(row => row.extra_id);
-}
-
 export async function addRentalExtras(
     rental_id: number,
     extra_ids: number[],
@@ -449,11 +440,9 @@ export async function updateRental(
     managerRole?: boolean
 ) {
     const allowedFields = [
-        'user_id',
         'car_id',
         'start_date',
-        'end_date',
-        'total_price'
+        'end_date'
     ] as const;
 
     const fields = allowedFields.filter(
@@ -484,9 +473,9 @@ export async function updateRental(
         AND status_id IN (
             SELECT status_id
             FROM rental_statuses
-            WHERE code IN ('pending_payment', 'pending', 'confirmed')
+            WHERE code IN ('pending', 'confirmed')
         )
-        AND end_date >= CURRENT_DATE
+        AND end_date >= (NOW() AT TIME ZONE 'Europe/Moscow')::date
     `;
     }
 
@@ -530,15 +519,24 @@ export async function getRentalForUpdate(
     return result.rows[0];
 }
 
-export async function rentalUserExists(
-    userId: number,
+export async function getCarsForRentalEdit(
+    originalId: number,
+    targetId: number,
     client: PoolClient
 ) {
-    const result = await client.query(`
-        SELECT EXISTS (
-            SELECT 1 FROM users WHERE user_id = $1
-        ) AS user_exists
-    `, [userId]);
+    // Один порядок блокировок для встречных замен автомобилей.
+    const result = await client.query<{
+        car_id: number;
+        price_per_day: number;
+        status: string;
+        deleted_at: Date | null;
+    }>(`
+        SELECT car_id, price_per_day, status, deleted_at
+        FROM cars
+        WHERE car_id IN ($1, $2)
+        ORDER BY car_id
+        FOR UPDATE
+    `, [originalId, targetId]);
 
-    return result.rows[0].user_exists as boolean;
+    return result.rows;
 }

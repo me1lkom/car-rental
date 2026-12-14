@@ -3,6 +3,15 @@ import type { PoolClient } from 'pg';
 import type { NewPayment, PaymentResponse, PaymentStatusData } from '../schemas/payment.schema.js';
 
 
+export async function getSucceededPaymentAmount(rentalId: number, client: PoolClient) {
+    const result = await client.query<{ amount: number }>(`
+        SELECT amount FROM payments
+        WHERE rental_id = $1 AND status = 'succeeded'
+    `, [rentalId]);
+
+    return result.rows[0]?.amount ?? null;
+}
+
 export async function createPayment(
     client: PoolClient,
     data: NewPayment

@@ -253,13 +253,13 @@ export const openapiDocument = {
                 delivery_address: rentalAddress, delivery_time: rentalTime,
                 return_address: rentalAddress, return_time: rentalTime
             }, ['car_id', 'start_date', 'end_date']),
-            RentalUpdate: objectOf({
-                ...rentalFields,
-                total_price: {
-                    ...rentalFields.total_price,
-                    description: 'Ручное изменение цены доступно только для аренды без услуг.'
-                }
-            }),
+            RentalUpdate: {
+                ...objectOf({ car_id: positiveId, start_date: date, end_date: date }),
+                minProperties: 1,
+                additionalProperties: false,
+                description: 'Требуется успешный платёж на сумму аренды. Срок и сумма не меняются. ' +
+                    'Нельзя передавать user_id и total_price. В ожидании и в процессе оплаты правки запрещены.'
+            },
             RentalExtra: objectOf({
                 extra_id: positiveId, code: str, name: str,
                 price: { type: 'integer', minimum: 1, description: 'Текущий тариф справочника' },
@@ -570,6 +570,8 @@ export const openapiDocument = {
         '/rentals/{id}/admin': {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Редактировать аренду (admin)', security: 'cookieAuth',
+                description: 'pending и confirmed — перенос дат и замена автомобиля любого тарифа. ' +
+                    'active — только замена автомобиля. completed — только исправление дат. Остальные статусы закрыты.',
                 parameters: [idParameter], body: schemaRef('RentalUpdate'),
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })
@@ -577,7 +579,7 @@ export const openapiDocument = {
         '/rentals/{id}/manager': {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Редактировать аренду (manager/admin)', security: 'cookieAuth',
-                description: 'Редактирование разрешено только для некоторых статусов и неистёкших периодов.',
+                description: 'Только pending и confirmed с неистёкшим сроком. Перенос дат или замена на авто с тем же текущим суточным тарифом.',
                 parameters: [idParameter], body: schemaRef('RentalUpdate'),
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })
