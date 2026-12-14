@@ -9,6 +9,7 @@ import authUsers from './routes/auth.routes.js';
 import rentalsRouter from './routes/rentals.routes.js';
 import paymentRouter from './routes/payment.routes.js';
 import internalRouter from './routes/internal.routes.js';
+import extraRouter from './routes/extras.routes.js';
 import { sendError, errorHandler } from './middleware/error-handler.js';
 import swaggerUi from 'swagger-ui-express';
 import { openapiDocument } from './docs/openapi.js';
@@ -57,6 +58,8 @@ app.use('/rentals', rentalsRouter)
 app.use('/payments', paymentRouter)
 
 app.use('/internal', internalRouter);
+
+app.use('/extras', extraRouter);
 
 app.use((req, res) => {
     return sendError(res, 404, 'Route not found');

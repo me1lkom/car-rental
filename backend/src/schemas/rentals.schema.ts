@@ -3,7 +3,23 @@ import { z } from 'zod';
 export const createRentalSchema = z.object({
     car_id: z.number().int().positive(),
     start_date: z.iso.date(),
-    end_date: z.iso.date()
+    end_date: z.iso.date(),
+
+    extras: z.array(
+        z.number().int().positive().max(2147483647)
+    ).refine(
+        ids => new Set(ids).size === ids.length,
+        {
+            message: 'Duplicate extras are not allowed'
+        }
+    ).optional(),
+
+    delivery_address: z.string().trim().min(1).max(500).nullish(),
+    delivery_time: z.iso.time({ precision: -1 }).nullish(),
+
+    return_address: z.string().trim().min(1).max(500).nullish(),
+    return_time: z.iso.time({ precision: -1 }).nullish()
+
 }).refine(
     data => data.end_date >= data.start_date,
     {
@@ -19,8 +35,14 @@ export const NewRentalRecordSchema = z.object({
     car_id: z.number().int().positive(),
     start_date: z.iso.date(),
     end_date: z.iso.date(),
-    total_price: z.number().int().positive().nonnegative().max(200000)
-})
+    total_price: z.number().int().positive().max(200000),
+
+    delivery_address: z.string().trim().min(1).max(500).nullish(),
+    delivery_time: z.iso.time({ precision: -1 }).nullish(),
+
+    return_address: z.string().trim().min(1).max(500).nullish(),
+    return_time: z.iso.time({ precision: -1 }).nullish()
+});
 
 export type NewRentalRecord = z.infer<typeof NewRentalRecordSchema>
 

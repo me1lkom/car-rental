@@ -5,6 +5,8 @@ import {
     getCarForUpdate as getCarForUpdateRepository,
     findConflictingRentals as findConflictingRentalsRepository,
     createRental as createRentalRepository,
+    addRentalExtras,
+    getRentalExtraIds,
     updateRentalStatus as updateRentalStatusRepository,
     updateRentalManager as updateRentalManagerRepository,
     updateRental as updateRentalRepository,
@@ -12,6 +14,7 @@ import {
     rentalUserExists as rentalUserExistsRepository
 } from '../repositories/rentals.repository.js';
 import type { NewRental, NewRentalRecord, UpdateRentalData, RentalsFilter } from '../schemas/rentals.schema.js'
+import { getExtrasByIds } from '../repositories/extras.repository.js';
 import { withTransaction } from '../db/transaction.js';
 
 
@@ -61,7 +64,12 @@ export async function getRentalById(rental_id: number, role: string, user_id: nu
     } as const;
 }
 
-export function calculateRentalPrice(pricePerDay: number, start_date: string, end_date: string) {
+export function calculateRentalPrice(
+    pricePerDay: number,
+    start_date: string,
+    end_date: string,
+    extras: { price: number; pricing_type: 'fixed' | 'per_day' }[] = []
+) {
     const startTime = Date.parse(start_date);
     const endTime = Date.parse(end_date);
 
@@ -77,7 +85,12 @@ export function calculateRentalPrice(pricePerDay: number, start_date: string, en
         (endTime - startTime) / millisecondsPerDay
     ) + 1;
 
-    return totalDays * pricePerDay;
+    let total = totalDays * pricePerDay;
+    for (const extra of extras) {
+        total += extra.pricing_type === 'per_day' ? extra.price * totalDays : extra.price;
+    }
+
+    return total;
 }
 
 export async function createRental(user_id: number, rental: NewRental) {
@@ -126,18 +139,45 @@ export async function createRental(user_id: number, rental: NewRental) {
             } as const;
         }
 
+        const extraIds = rental.extras ?? [];
+        const extras = extraIds.length ? await getExtrasByIds(extraIds, client) : [];
+
+        if (extras.length !== extraIds.length) {
+            return { ok: false, reason: 'EXTRA_NOT_FOUND' } as const;
+        }
+
+        const delivery = extras.some(extra => extra.code === 'delivery');
+        const pickup = extras.some(extra => extra.code === 'return_delivery');
+
+        if (delivery && (!rental.delivery_address || !rental.delivery_time)) {
+            return { ok: false, reason: 'DELIVERY_REQUIRED' } as const;
+        }
+
+        if (pickup && (!rental.return_address || !rental.return_time)) {
+            return { ok: false, reason: 'RETURN_REQUIRED' } as const;
+        }
+
         // расчёт стоимости
         const totalCost = calculateRentalPrice(
             car.price_per_day,
             rental.start_date,
-            rental.end_date
+            rental.end_date,
+            extras
         );
+
+        if (totalCost > 2147483647) {
+            return { ok: false, reason: 'PRICE_OVERFLOW' } as const;
+        }
 
         const data: NewRentalRecord = {
             user_id: user_id,
             car_id: rental.car_id,
             start_date: rental.start_date,
             end_date: rental.end_date,
+            delivery_address: delivery ? rental.delivery_address : null,
+            delivery_time: delivery ? rental.delivery_time : null,
+            return_address: pickup ? rental.return_address : null,
+            return_time: pickup ? rental.return_time : null,
             total_price: totalCost
         }
 
@@ -146,9 +186,13 @@ export async function createRental(user_id: number, rental: NewRental) {
             client
         );
 
+        if (extraIds.length) {
+            await addRentalExtras(result.rental_id, extraIds, client);
+        }
+
         return {
             ok: true,
-            rental: result
+            rental: { ...result, extras }
         } as const;
     })
 }
@@ -330,6 +374,14 @@ async function updateRentalService(
 
         const updateData: UpdateRentalData = { ...data };
 
+        const extraIds = scheduleChanged || data.total_price !== undefined
+            ? await getRentalExtraIds(rentalId, client)
+            : [];
+
+        if (extraIds.length && data.total_price !== undefined) {
+            return { ok: false, reason: 'MANUAL_PRICE_WITH_EXTRAS' } as const;
+        }
+
         if (scheduleChanged) {
             const car = await getCarForUpdateRepository(
                 carId,
@@ -366,11 +418,17 @@ async function updateRentalService(
             }
 
             if (data.total_price === undefined) {
+                const extras = extraIds.length ? await getExtrasByIds(extraIds, client) : [];
                 updateData.total_price = calculateRentalPrice(
                     Number(car.price_per_day),
                     startDate,
-                    endDate
+                    endDate,
+                    extras
                 );
+
+                if (updateData.total_price > 2147483647) {
+                    return { ok: false, reason: 'PRICE_OVERFLOW' } as const;
+                }
             }
         }
 

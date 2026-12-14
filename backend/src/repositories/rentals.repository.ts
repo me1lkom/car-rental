@@ -2,6 +2,26 @@ import type { PoolClient } from 'pg';
 import pool from '../db/database.js';
 import type { NewRentalRecord, UpdateRentalData, RentalsFilter } from '../schemas/rentals.schema.js';
 
+const rentalExtrasFields = `
+    r.delivery_address,
+    r.delivery_time,
+    r.return_address,
+    r.return_time,
+    ARRAY(
+        SELECT json_build_object(
+            'extra_id', e.extra_id,
+            'code', e.code,
+            'name', e.name,
+            'price', e.price,
+            'pricing_type', e.pricing_type
+        )
+        FROM rental_extras re
+        JOIN extras e ON e.extra_id = re.extra_id
+        WHERE re.rental_id = r.rental_id
+        ORDER BY e.extra_id
+    ) AS extras
+`;
+
 export async function getRentals(filters: RentalsFilter) {
     const conditions: string[] = [];
     const values: (string | number | string[])[] = [];
@@ -74,6 +94,7 @@ export async function getRentals(filters: RentalsFilter) {
                 rs.name AS status_name,
                 rs.code AS status_code,
                 r.hold_expires_at,
+                ${rentalExtrasFields},
                 json_build_object(
                     'car_id', c.car_id,
                     'license_plate', c.license_plate,
@@ -130,6 +151,7 @@ export async function getRentalById(rental_id: number, user_id?: number) {
             rs.name AS status_name,
             rs.code AS status_code,
             r.hold_expires_at,
+            ${rentalExtrasFields},
             json_build_object(
                 'car_id', c.car_id,
                 'license_plate', c.license_plate,
@@ -321,11 +343,15 @@ export async function createRental(
             start_date,
             end_date,
             total_price,
+            delivery_address,
+            delivery_time,
+            return_address,
+            return_time,
             status_id,
             hold_expires_at
         )
         VALUES (
-            $1, $2, $3, $4, $5, (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, (
                 SELECT status_id
                 FROM rental_statuses
                 WHERE code = 'pending_payment'
@@ -340,12 +366,38 @@ export async function createRental(
         rental.car_id,
         rental.start_date,
         rental.end_date,
-        rental.total_price
+        rental.total_price,
+        rental.delivery_address ?? null,
+        rental.delivery_time ?? null,
+        rental.return_address ?? null,
+        rental.return_time ?? null
     ];
 
     const result = await client.query(query, values);
 
     return result.rows[0];
+}
+
+export async function getRentalExtraIds(rentalId: number, client: PoolClient) {
+    const result = await client.query<{ extra_id: number }>(
+        'SELECT extra_id FROM rental_extras WHERE rental_id = $1',
+        [rentalId]
+    );
+
+    return result.rows.map(row => row.extra_id);
+}
+
+export async function addRentalExtras(
+    rental_id: number,
+    extra_ids: number[],
+    client: PoolClient
+) {
+    const query = `
+        INSERT INTO rental_extras (rental_id, extra_id)
+        SELECT $1, unnest($2::integer[])
+    `;
+
+    await client.query(query, [rental_id, extra_ids]);
 }
 
 export async function findRentalCarId(

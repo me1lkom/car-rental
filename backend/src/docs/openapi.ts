@@ -104,6 +104,8 @@ const rentalFields = {
     total_price: { type: 'integer', minimum: 0 }
 };
 
+const rentalAddress = { type: 'string', minLength: 1, maxLength: 500, nullable: true };
+const rentalTime = { type: 'string', nullable: true, example: '09:15' };
 const rentalQueryParameters = [
     query('rental_id', positiveId, 'ID аренды'),
     query('car_id', positiveId, 'ID автомобиля'),
@@ -246,12 +248,29 @@ export const openapiDocument = {
                 fuel_types: arrayOf({ type: 'object', additionalProperties: true })
             }),
             RentalCreate: objectOf({
-                car_id: positiveId, start_date: date, end_date: date
+                car_id: positiveId, start_date: date, end_date: date,
+                extras: { ...arrayOf(positiveId), uniqueItems: true },
+                delivery_address: rentalAddress, delivery_time: rentalTime,
+                return_address: rentalAddress, return_time: rentalTime
             }, ['car_id', 'start_date', 'end_date']),
-            RentalUpdate: objectOf(rentalFields),
+            RentalUpdate: objectOf({
+                ...rentalFields,
+                total_price: {
+                    ...rentalFields.total_price,
+                    description: 'Ручное изменение цены доступно только для аренды без услуг.'
+                }
+            }),
+            RentalExtra: objectOf({
+                extra_id: positiveId, code: str, name: str,
+                price: { type: 'integer', minimum: 1, description: 'Текущий тариф справочника' },
+                pricing_type: { type: 'string', enum: ['fixed', 'per_day'] }
+            }),
             Rental: objectOf({
                 rental_id: positiveId,
                 ...rentalFields,
+                extras: arrayOf(schemaRef('RentalExtra')),
+                delivery_address: rentalAddress, delivery_time: { ...rentalTime, example: '09:15:00' },
+                return_address: rentalAddress, return_time: { ...rentalTime, example: '19:30:00' },
                 status_id: positiveId,
                 status_code: str,
                 status_name: str,
@@ -487,7 +506,10 @@ export const openapiDocument = {
             post: endpoint({
                 tag: 'Rentals', summary: 'Создать заявку на аренду', security: 'cookieAuth',
                 body: schemaRef('RentalCreate'), response: schemaRef('Rental'), status: 201,
-                description: 'Начальный статус pending_payment. Даты включительны, между арендами нужен буфер 1 день.',
+                description: 'Начальный статус pending_payment. Даты включительны, между арендами нужен буфер 1 день. ' +
+                    'Для delivery обязательны delivery_address и delivery_time, для return_delivery — return_address и return_time. ' +
+                    'Время передаётся в формате ЧЧ:ММ. Без соответствующей услуги эти поля не сохраняются. ' +
+                    'Сервер рассчитывает total_price с учётом разовых и посуточных услуг.',
                 errors: [400, 401, 404, 409]
             })
         },
