@@ -115,6 +115,22 @@ export async function createRental(req: Request, res: Response) {
             return sendError(res, 409, 'Selected dates are unavailable');
         }
 
+        if (result.reason === 'EXTRA_NOT_FOUND') {
+            return sendError(res, 404, 'Extra not found');
+        }
+
+        if (result.reason === 'DELIVERY_REQUIRED') {
+            return sendError(res, 400, 'Delivery address and time are required');
+        }
+
+        if (result.reason === 'RETURN_REQUIRED') {
+            return sendError(res, 400, 'Return address and time are required');
+        }
+
+        if (result.reason === 'PRICE_OVERFLOW') {
+            return sendError(res, 400, 'Rental price is too large');
+        }
+
         if (result.reason === 'INCORRECT_START_DATE') {
             return sendError(res, 400, 'Selected start date before now');
         }
@@ -235,6 +251,12 @@ async function updateRental(
 
         case 'CAR_NOT_FOUND':
             return sendError(res, 404, 'Car not found');
+
+        case 'MANUAL_PRICE_WITH_EXTRAS':
+            return sendError(res, 400, 'Cannot override total price for rentals with extras');
+
+        case 'PRICE_OVERFLOW':
+            return sendError(res, 400, 'Rental price is too large');
 
         case 'INVALID_DATES':
             return sendError(res, 400, 'Invalid rental dates');
