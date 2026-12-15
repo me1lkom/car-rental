@@ -9,7 +9,7 @@ type ApiParameter = {
     description?: string;
 };
 type EndpointOptions = {
-    tag: 'Reviews' | 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals' | 'Payments';
+    tag: 'Reviews' | 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals' | 'Payments' | 'Extras';
     summary: string;
     description?: string;
     security?: 'cookieAuth' | 'refreshCookie';
@@ -22,7 +22,7 @@ type EndpointOptions = {
 
 const str = { type: 'string' };
 const int = { type: 'integer' };
-const positiveId = { type: 'integer', minimum: 1 };
+const positiveId = { type: 'integer', minimum: 1, maximum: 2147483647 };
 const date = { type: 'string', format: 'date' };
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const arrayOf = (items: Schema) => ({ type: 'array', items });
@@ -131,10 +131,18 @@ function moderation(summary: string, requiresReason = false) {
     }) };
 }
 
+const extraFields = {
+    name: { ...str, minLength: 1, maxLength: 100 },
+    price: { ...int, minimum: 1, maximum: 200000 },
+    pricing_type: { ...str, enum: ['fixed', 'per_day'] }
+};
+const extraCreate = { ...extraFields, code: { ...str, minLength: 1, maxLength: 32 } };
+const extra = objectOf({ extra_id: positiveId, ...extraCreate }, ['extra_id', ...Object.keys(extraCreate)]);
+
 const carProperties = {
-    license_plate: str,
-    brand: str,
-    model: str,
+    license_plate: { ...str, maxLength: 20, minLength: 1 },
+    brand: { ...str, maxLength: 50, minLength: 1 },
+    model: { ...str, maxLength: 50, minLength: 1 },
     year: int,
     body_type_id: positiveId,
     drive_type_id: positiveId,
@@ -143,10 +151,10 @@ const carProperties = {
     fuel_type_id: positiveId,
     seats: { type: 'integer', minimum: 2, maximum: 9 },
     doors: { type: 'integer', minimum: 2, maximum: 6 },
-    price_per_day: { type: 'integer', minimum: 1 },
-    status: str,
-    image_url: str,
-    description: str
+    price_per_day: positiveId,
+    status: { ...str, maxLength: 30, minLength: 1 },
+    image_url: { ...str, maxLength: 255 },
+    description: { ...str, maxLength: 500 }
 };
 const carFieldsRequired = [
     'license_plate', 'brand', 'model', 'year', 'body_type_id', 'drive_type_id',
@@ -163,6 +171,13 @@ const rentalFields = {
 
 const rentalAddress = { type: 'string', minLength: 1, maxLength: 500, nullable: true };
 const rentalTime = { type: 'string', nullable: true, example: '09:15' };
+const rentalRow = {
+    rental_id: positiveId, ...rentalFields, status_id: positiveId,
+    delivery_address: rentalAddress, delivery_time: { ...rentalTime, example: '09:15:00' },
+    return_address: rentalAddress, return_time: { ...rentalTime, example: '19:30:00' },
+    hold_expires_at: { type: 'string', nullable: true, format: 'date-time' },
+    created_at: { type: 'string', format: 'date-time' }
+};
 const rentalQueryParameters = [
     query('rental_id', positiveId, 'ID аренды'),
     query('car_id', positiveId, 'ID автомобиля'),
@@ -234,6 +249,7 @@ export const openapiDocument = {
         { name: 'Users', description: 'Профили пользователей и администрирование' },
         { name: 'Cars', description: 'Каталог и управление автомобилями' },
         { name: 'Audit', description: 'Журнал изменений и история аренды' },
+        { name: 'Extras', description: 'Дополнительные услуги' },
         { name: 'Payments', description: 'Оплата аренды' },
         { name: 'Rentals', description: 'Заявки, оплата и управление арендой' }
     ],
@@ -245,17 +261,17 @@ export const openapiDocument = {
         schemas: {
             ApiError: objectOf({ error: str, details: arrayOf({ type: 'object', additionalProperties: true }) }, ['error']),
             UserCreate: objectOf({
-                name: { type: 'string', minLength: 1 },
-                surname: { type: 'string', minLength: 1 },
-                email: { type: 'string', format: 'email' },
-                phone: { type: 'string', minLength: 1 },
+                name: { type: 'string', minLength: 1, maxLength: 50 },
+                surname: { type: 'string', minLength: 1, maxLength: 50 },
+                email: { type: 'string', format: 'email', maxLength: 255 },
+                phone: { type: 'string', minLength: 1, maxLength: 30 },
                 password: { type: 'string', format: 'password', minLength: 8 }
             }, ['name', 'surname', 'email', 'phone', 'password']),
             UserUpdate: objectOf({
-                name: { type: 'string', minLength: 1 },
-                surname: { type: 'string', minLength: 1 },
-                email: { type: 'string', format: 'email' },
-                phone: { type: 'string', minLength: 1 }
+                name: { type: 'string', minLength: 1, maxLength: 50 },
+                surname: { type: 'string', minLength: 1, maxLength: 50 },
+                email: { type: 'string', format: 'email', maxLength: 255 },
+                phone: { type: 'string', minLength: 1, maxLength: 30 }
             }),
             User: objectOf({
                 user_id: positiveId, role: str,
@@ -263,7 +279,7 @@ export const openapiDocument = {
                     car_id: positiveId, license_plate: str, brand: str, model: str, year: int
                 })),
                 name: str, surname: str,
-                email: { type: 'string', format: 'email' },
+                email: { type: 'string', format: 'email', maxLength: 255 },
                 phone: str,
                 created_at: { type: 'string', format: 'date-time' },
                 blocked_at: { type: 'string', nullable: true, format: 'date-time' }
@@ -278,7 +294,7 @@ export const openapiDocument = {
                 }, ['total', 'limit', 'offset', 'has_more'])
             }, ['items', 'pagination']),
             Login: objectOf({
-                email: { type: 'string', format: 'email' },
+                email: { type: 'string', format: 'email', maxLength: 255 },
                 password: { type: 'string', format: 'password', minLength: 8 }
             }, ['email', 'password']),
             PasswordChange: objectOf({
@@ -356,16 +372,17 @@ export const openapiDocument = {
                 price: { type: 'integer', minimum: 1, description: 'Текущий тариф справочника' },
                 pricing_type: { type: 'string', enum: ['fixed', 'per_day'] }
             }),
+            RentalCreated: objectOf({ ...rentalRow, extras: arrayOf(schemaRef('RentalExtra')) },
+                ['rental_id', 'user_id', 'car_id', 'status_id', 'total_price', 'extras']),
             Rental: objectOf({
                 can_review: { type: 'boolean', description: 'Для своей аренды в /rentals/my и /rentals/{id}' },
                 review: { ...objectOf({ review_id: positiveId, version, status: reviewStatus, rating,
                     can_edit: { type: 'boolean' } }), nullable: true },
                 rental_id: positiveId,
-                ...rentalFields,
+                start_date: date, end_date: date, total_price: int,
                 extras: arrayOf(schemaRef('RentalExtra')),
                 delivery_address: rentalAddress, delivery_time: { ...rentalTime, example: '09:15:00' },
                 return_address: rentalAddress, return_time: { ...rentalTime, example: '19:30:00' },
-                status_id: positiveId,
                 status_code: str,
                 status_name: str,
                 hold_expires_at: { type: 'string', nullable: true, format: 'date-time' },
@@ -375,7 +392,7 @@ export const openapiDocument = {
             }, ['rental_id']),
             RentalStatusResult: objectOf({
                 ok: { type: 'boolean', example: true },
-                rental: schemaRef('Rental')
+                rental: objectOf(rentalRow, ['rental_id', 'status_id'])
             }, ['ok', 'rental']),
             RentalList: objectOf({
                 items: arrayOf(schemaRef('Rental')),
@@ -386,6 +403,32 @@ export const openapiDocument = {
         }
     },
     paths: {
+        '/extras': {
+            get: endpoint({ tag: 'Extras', summary: 'Список услуг', response: arrayOf(extra) }),
+            post: endpoint({
+                tag: 'Extras', summary: 'Создать услугу (manager/admin)', security: 'cookieAuth',
+                body: objectOf(extraCreate, Object.keys(extraCreate)), response: extra,
+                status: 201, errors: [400, 401, 403, 409]
+            })
+        },
+        '/extras/{id}': {
+            get: endpoint({ tag: 'Extras', summary: 'Услуга по ID', parameters: [idParameter],
+                response: extra, errors: [400, 404] }),
+            patch: endpoint({
+                tag: 'Extras', summary: 'Изменить услугу (manager/admin)', security: 'cookieAuth',
+                parameters: [idParameter], response: extra, errors: [400, 401, 403, 404],
+                body: { ...objectOf(extraFields), minProperties: 1, additionalProperties: false }
+            })
+        },
+        '/cars/favorite': {
+            post: endpoint({
+                tag: 'Cars', summary: 'Добавить в избранное или убрать из него', security: 'cookieAuth',
+                description: 'Повторный запрос снимает отметку. Максимум 10 автомобилей.',
+                body: objectOf({ car_id: positiveId }, ['car_id']),
+                response: objectOf({ car_id: positiveId, is_favorite: { type: 'boolean' } }, ['car_id', 'is_favorite']),
+                errors: [400, 401, 404, 409]
+            })
+        },
         '/payments': {
             post: { ...startPayment, responses: {
                 ...startPayment.responses,
@@ -561,14 +604,14 @@ export const openapiDocument = {
                 tag: 'Users', summary: 'Обновить свой профиль', security: 'cookieAuth',
                 description: 'Проверяется право изменения собственного профиля (selfCheck).',
                 parameters: [idParameter], body: schemaRef('UserUpdate'),
-                response: schemaRef('User'), errors: [400, 401, 403, 404]
+                response: schemaRef('User'), errors: [400, 401, 403, 404, 409]
             })
         },
         '/users/{id}/admin': {
             patch: endpoint({
                 tag: 'Users', summary: 'Обновить пользователя (admin)', security: 'cookieAuth',
                 parameters: [idParameter], body: schemaRef('UserUpdate'),
-                response: schemaRef('User'), errors: [400, 401, 403, 404]
+                response: schemaRef('User'), errors: [400, 401, 403, 404, 409]
             })
         },
         '/users/{id}/block': {
@@ -606,7 +649,7 @@ export const openapiDocument = {
             post: endpoint({
                 tag: 'Cars', summary: 'Добавить автомобиль (manager/admin)', security: 'cookieAuth',
                 body: schemaRef('CarCreate'), response: schemaRef('Car'), status: 201,
-                errors: [400, 401, 403]
+                errors: [400, 401, 403, 409]
             })
         },
         '/cars/car-attributes': {
@@ -629,7 +672,7 @@ export const openapiDocument = {
             patch: endpoint({
                 tag: 'Cars', summary: 'Изменить автомобиль (manager/admin)', security: 'cookieAuth',
                 parameters: [idParameter], body: schemaRef('CarUpdate'),
-                response: schemaRef('Car'), errors: [400, 401, 403, 404]
+                response: schemaRef('Car'), errors: [400, 401, 403, 404, 409]
             }),
             delete: endpoint({
                 body: reasonBody,
@@ -694,7 +737,7 @@ export const openapiDocument = {
             }),
             post: endpoint({
                 tag: 'Rentals', summary: 'Создать заявку на аренду', security: 'cookieAuth',
-                body: schemaRef('RentalCreate'), response: schemaRef('Rental'), status: 201,
+                body: schemaRef('RentalCreate'), response: schemaRef('RentalCreated'), status: 201,
                 description: 'Начальный статус pending_payment. Даты включительны, между арендами нужен буфер 1 день. ' +
                     'Для delivery обязательны delivery_address и delivery_time, для return_delivery — return_address и return_time. ' +
                     'Время передаётся в формате ЧЧ:ММ. Без соответствующей услуги эти поля не сохраняются. ' +

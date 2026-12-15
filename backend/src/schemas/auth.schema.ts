@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const loginSchema = z.object({
-    email: z.email().toLowerCase(),
+    email: z.email().toLowerCase().max(255),
     password: z.string().min(8)
 });
 

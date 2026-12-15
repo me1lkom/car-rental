@@ -43,6 +43,22 @@ export const errorHandler: ErrorRequestHandler = (
         return sendError(res, err.status, err.message, err.details);
     }
 
+    // Только известные ограничения пользовательского ввода. Прочие ошибки БД остаются 500.
+    if (err?.code === '23505') {
+        switch (err.constraint) {
+            case 'extras_code_key': return sendError(res, 409, 'Extra code already exists');
+            case 'cars_license_plate_key': return sendError(res, 409, 'License plate already exists');
+            case 'users_email_key': return sendError(res, 409, 'Email already registered');
+            case 'users_phone_key': return sendError(res, 409, 'Phone already registered');
+        }
+    }
+    if (err?.code === '23503' && err.table === 'cars' && [
+        'cars_body_type_id_fkey', 'cars_drive_type_id_fkey', 'cars_rental_class_id_fkey',
+        'cars_transmission_id_fkey', 'cars_fuel_type_id_fkey'
+    ].includes(err.constraint)) {
+        return sendError(res, 400, 'Unknown car attribute');
+    }
+
     if (
         err instanceof SyntaxError &&
         'status' in err &&

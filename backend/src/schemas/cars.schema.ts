@@ -1,13 +1,15 @@
 
 import { z } from 'zod';
 
-const attributeIdSchema = z.number().int().positive();
+const calendarDate = z.iso.date().refine(value => !value.startsWith('0000'));
+
+const attributeIdSchema = z.int32().positive();
 
 export const createCarSchema = z.object({
-    license_plate: z.string().min(1),
-    brand: z.string().min(1),
-    model: z.string().min(1),
-    year: z.number().int(),
+    license_plate: z.string().min(1).max(20),
+    brand: z.string().min(1).max(50),
+    model: z.string().min(1).max(50),
+    year: z.int32(),
 
     body_type_id: attributeIdSchema,
     drive_type_id: attributeIdSchema,
@@ -18,10 +20,10 @@ export const createCarSchema = z.object({
     seats: z.number().int().min(2).max(9),
     doors: z.number().int().min(2).max(6),
 
-    image_url: z.string().optional(),
-    description: z.string().optional(),
-    price_per_day: z.number().int().positive(),
-    status: z.string().min(1)
+    image_url: z.string().max(255).optional(),
+    description: z.string().max(500).optional(),
+    price_per_day: z.int32().positive(),
+    status: z.string().min(1).max(30)
 });
 export type NewCar = z.infer<typeof createCarSchema>;
 
@@ -31,7 +33,7 @@ export type UpdateCar = z.infer<typeof updateCarSchema>;
 const queryPositiveInt = z.string()
     .regex(/^[1-9]\d*$/)
     .transform(Number)
-    .pipe(z.number().int().positive());
+    .pipe(z.int32().positive());
 
 const queryNonNegativeInt = z.string()
     .regex(/^(0|[1-9]\d*)$/)
@@ -41,10 +43,10 @@ const queryNonNegativeInt = z.string()
 export const carsFilterSchema = z.object({
     car_id: queryPositiveInt.optional(),
 
-    brand: z.string().min(1).optional(),
-    model: z.string().min(1).optional(),
+    brand: z.string().min(1).max(50).optional(),
+    model: z.string().min(1).max(50).optional(),
     year: queryPositiveInt.optional(),
-    status: z.string().min(1).optional(),
+    status: z.string().min(1).max(30).optional(),
 
     body_type_id: queryPositiveInt.optional(),
     drive_type_id: queryPositiveInt.optional(),
@@ -71,8 +73,8 @@ export const carsFilterSchema = z.object({
 
     search: z.string().trim().min(1).max(100).optional(),
 
-    date_from: z.iso.date().optional(),
-    date_to: z.iso.date().optional(),
+    date_from: calendarDate.optional(),
+    date_to: calendarDate.optional(),
 
     deleted: z.enum(['true', 'false'])
         .transform(value => value === 'true')

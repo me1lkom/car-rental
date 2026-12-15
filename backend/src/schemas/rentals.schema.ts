@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
+const calendarDate = z.iso.date().refine(value => !value.startsWith('0000'));
+
 export const createRentalSchema = z.object({
-    car_id: z.number().int().positive(),
-    start_date: z.iso.date(),
-    end_date: z.iso.date(),
+    car_id: z.int32().positive(),
+    start_date: calendarDate,
+    end_date: calendarDate,
 
     extras: z.array(
-        z.number().int().positive().max(2147483647)
+        z.int32().positive()
     ).refine(
         ids => new Set(ids).size === ids.length,
         {
@@ -31,11 +33,11 @@ export const createRentalSchema = z.object({
 export type NewRental = z.infer<typeof createRentalSchema>
 
 export const NewRentalRecordSchema = z.object({
-    user_id: z.number().int().positive(),
-    car_id: z.number().int().positive(),
-    start_date: z.iso.date(),
-    end_date: z.iso.date(),
-    total_price: z.number().int().positive().max(200000),
+    user_id: z.int32().positive(),
+    car_id: z.int32().positive(),
+    start_date: calendarDate,
+    end_date: calendarDate,
+    total_price: z.int32().positive(),
 
     delivery_address: z.string().trim().min(1).max(500).nullish(),
     delivery_time: z.iso.time({ precision: -1 }).nullish(),
@@ -47,9 +49,9 @@ export const NewRentalRecordSchema = z.object({
 export type NewRentalRecord = z.infer<typeof NewRentalRecordSchema>
 
 export const updateRentalSchema = z.object({
-    car_id: z.number().int().positive().max(2147483647),
-    start_date: z.iso.date(),
-    end_date: z.iso.date()
+    car_id: z.int32().positive(),
+    start_date: calendarDate,
+    end_date: calendarDate
 })
     .partial()
     .strict()
@@ -62,7 +64,7 @@ export type UpdateRentalData = z.infer<typeof updateRentalSchema>;
 const queryPositiveInt = z.string()
     .regex(/^[1-9]\d*$/)
     .transform(Number)
-    .pipe(z.number().int().positive());
+    .pipe(z.int32().positive());
 
 const queryNonNegativeInt = z.string()
     .regex(/^(0|[1-9]\d*)$/)
@@ -90,8 +92,8 @@ export const rentalsFilterSchema = z.object({
         .pipe(z.array(rentalStatusSchema).min(1))
         .optional(),
 
-    date_from: z.iso.date().optional(),
-    date_to: z.iso.date().optional(),
+    date_from: calendarDate.optional(),
+    date_to: calendarDate.optional(),
 
     search: z.string().trim().min(1).max(100).optional(),
 
