@@ -1,0 +1,839 @@
+{
+  "uid": "vela-audit",
+  "title": "03 · Аудит и безопасность",
+  "description": "Технические события Loki. Одна операция может оставить несколько записей. Полный журнал изменений доступен администратору через GET /audit.",
+  "schemaVersion": 41,
+  "version": 1,
+  "tags": [
+    "VELA"
+  ],
+  "editable": true,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Записи аудита",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Записи аудита",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Ошибки записи",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.write_failed\" | json kind=\"event\" | kind=\"audit.write_failed\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Ошибки записи",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Ошибки отката",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"transaction.rollback_failed\" | json kind=\"event\" | kind=\"transaction.rollback_failed\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Ошибки отката",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Расхождения сумм",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"payment.amount_mismatch\" | json kind=\"event\" | kind=\"payment.amount_mismatch\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Расхождения сумм",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Ошибки входа",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"auth.login_failed\" | json kind=\"event\" | kind=\"auth.login_failed\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Ошибки входа",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Отказы доступа",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"auth.access_denied\" | json kind=\"event\" | kind=\"auth.access_denied\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Отказы доступа",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "События по типу объекта",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (entity)(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json entity=\"entity_type\" | __error__=\"\" [$__auto]))",
+          "legendFormat": "{{entity}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Авторизация и ограничения",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"auth.login_failed\" | json kind=\"event\" | kind=\"auth.login_failed\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Ошибки входа",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"auth.access_denied\" | json kind=\"event\" | kind=\"auth.access_denied\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Отказ в доступе",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"operation.denied\" | json kind=\"event\" | kind=\"operation.denied\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Отказ в операции",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Инициаторы · роль или тип",
+      "description": "За выбранный период.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (initiator)(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json role=\"actor_role\", source=\"actor_type\" | label_format initiator=\"{{if .role}}{{.role}}{{else}}{{.source}}{{end}}\" | __error__=\"\" [$__range]))",
+          "legendFormat": "{{initiator}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Метод"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервис"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Количество"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Количество",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "Маршрут",
+              "verb": "Метод",
+              "service_name": "Сервис",
+              "code": "Код HTTP",
+              "initiator": "Инициатор",
+              "op": "Событие",
+              "Value #A": "Количество",
+              "Value": "Количество"
+            },
+            "indexByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Частые события · топ-8",
+      "description": "За выбранный период.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(8, sum by (op)(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | __error__=\"\" [$__range])))",
+          "legendFormat": "{{op}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Метод"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервис"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Количество"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Количество",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "Маршрут",
+              "verb": "Метод",
+              "service_name": "Сервис",
+              "code": "Код HTTP",
+              "initiator": "Инициатор",
+              "op": "Событие",
+              "Value #A": "Количество",
+              "Value": "Количество"
+            },
+            "indexByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "logs",
+      "title": "Критические события · аудит и платежи",
+      "description": "До 100 последних записей. Раскройте строку для просмотра полей и request_id.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"backend\"} | json kind=\"event\" | kind=~\"audit[.]write_failed|transaction[.]rollback_failed|payment[.]amount_mismatch\" | __error__=\"\"",
+          "legendFormat": "",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range",
+          "maxLines": 100,
+          "direction": "backward"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "prettifyLogMessage": true
+      }
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Доступ · последние отказы",
+      "description": "До 100 последних записей. Раскройте строку для просмотра полей и request_id.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"backend\"} | json kind=\"event\" | kind=~\"auth[.]login_failed|auth[.]access_denied|operation[.]denied|auth[.]refresh_failed\" | __error__=\"\"",
+          "legendFormat": "",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range",
+          "maxLines": 100,
+          "direction": "backward"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "prettifyLogMessage": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "VELA",
+      "tags": [
+        "VELA"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}

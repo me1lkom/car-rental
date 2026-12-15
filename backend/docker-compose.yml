@@ -39,7 +39,7 @@ services:
         condition: service_healthy
 
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:3000/cars" ]
+      test: [ "CMD", "curl", "-A", "vela-healthcheck", "-f", "http://localhost:3000/cars" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -115,6 +115,9 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Password is required}
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/etc/grafana/vela:ro
     depends_on:
       - loki
 

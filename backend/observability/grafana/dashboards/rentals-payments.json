@@ -1,0 +1,877 @@
+{
+  "uid": "vela-rentals",
+  "title": "02 · Аренды и платежи",
+  "description": "Показаны события за выбранный период. Оплаты и завершения могут относиться к арендам из более ранних периодов.",
+  "schemaVersion": 41,
+  "version": 1,
+  "tags": [
+    "VELA"
+  ],
+  "editable": true,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Создано аренд",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.created\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Создано аренд",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Начато оплат",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.payment_started\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Начато оплат",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Оплачено",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"payment.succeeded\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Оплачено",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Выдано авто",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.activated\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Выдано авто",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Завершено",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.completed\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Завершено",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Отменено аренд",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.cancelled\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Отменено аренд",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Заявки и оплата",
+      "description": "Число событий за интервал графика.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.created\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Созданы",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.payment_started\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Начата оплата",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"payment.succeeded\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Оплачены",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Решения по заявкам",
+      "description": "Число событий за интервал графика.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.confirmed\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Подтверждены",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.rejected\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Отклонены",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.cancelled\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Отменены",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Изменения аренды",
+      "description": "Число событий за интервал графика.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.car_changed\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Замена авто",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"rental.dates_changed\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Перенос дат",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Результат платежа",
+      "description": "Число событий за интервал графика.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"payment.succeeded\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Оплачен",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({service_name=\"backend\"} |= \"audit.committed\" | json kind=\"event\" | kind=\"audit.committed\" | json op=\"action\" | op=\"payment.canceled\" | __error__=\"\" [$__auto])) or vector(0)",
+          "legendFormat": "Отменён",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Время ответа payment",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time({service_name=\"payment\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__auto]) by ()",
+          "legendFormat": "Среднее",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "quantile_over_time(0.95, {service_name=\"payment\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__auto]) by ()",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Запросы к payment по коду ответа",
+      "description": "За выбранный период.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (code)(count_over_time({service_name=\"payment\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | __error__=\"\" [$__range]))",
+          "legendFormat": "HTTP {{code}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Метод"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервис"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Количество"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Количество",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "Маршрут",
+              "verb": "Метод",
+              "service_name": "Сервис",
+              "code": "Код HTTP",
+              "initiator": "Инициатор",
+              "op": "Событие",
+              "Value #A": "Количество",
+              "Value": "Количество"
+            },
+            "indexByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Ошибки оплаты · backend и payment",
+      "description": "До 100 последних записей. Раскройте строку для просмотра полей и request_id.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\"backend|payment\"} | json kind=\"event\" | kind=~\"payment[.](service_error|amount_mismatch)\" | __error__=\"\"",
+          "legendFormat": "",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range",
+          "maxLines": 100,
+          "direction": "backward"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "prettifyLogMessage": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "VELA",
+      "tags": [
+        "VELA"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}
