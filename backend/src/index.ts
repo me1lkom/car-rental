@@ -1,19 +1,12 @@
+import 'dotenv/config';
+import internalRouter from './routes/internal.routes.js';
+import { clientRoutes } from './routes/registry.js';
 import { reconcilePayments } from './services/payment.service.js';
-import reviewsRouter from './routes/reviews.routes.js';
 import { randomUUID } from 'node:crypto';
-import auditRouter from './routes/audit.routes.js';
 import express, { type Request, type Response } from 'express';
 import { pinoHttp } from 'pino-http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import 'dotenv/config';
 import cookieParser from 'cookie-parser';
-import carsRouter from './routes/cars.routes.js';
-import userRouter from './routes/users.routes.js'
-import authUsers from './routes/auth.routes.js';
-import rentalsRouter from './routes/rentals.routes.js';
-import paymentRouter from './routes/payment.routes.js';
-import internalRouter from './routes/internal.routes.js';
-import extraRouter from './routes/extras.routes.js';
 import { sendError, errorHandler } from './middleware/error-handler.js';
 import swaggerUi from 'swagger-ui-express';
 import { openapiDocument } from './docs/openapi.js';
@@ -85,23 +78,8 @@ app.use('/docs',
     swaggerUi.setup(openapiDocument)
 );
 
-mount('/reviews', reviewsRouter);
-
-mount('/audit', auditRouter);
-
-mount('/cars', carsRouter);
-
-mount('/users', userRouter);
-
-mount('/auth', authUsers)
-
-mount('/rentals', rentalsRouter)
-
-mount('/payments', paymentRouter)
-
+for (const [prefix, router] of clientRoutes) mount(prefix, router);
 mount('/internal', internalRouter);
-
-mount('/extras', extraRouter);
 
 app.use((req, res) => {
     return sendError(res, 404, 'Route not found');

@@ -196,7 +196,7 @@ export async function favoriteCar(req: Request, res: Response) {
 
     const user_id: number = req.user.user_id
 
-    const car_id = checkId(req.body.car_id)
+    const car_id = checkId(req.body?.car_id)
 
     if (!car_id) {
         return sendError(

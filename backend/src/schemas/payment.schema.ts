@@ -1,14 +1,14 @@
 import { z } from 'zod';
 
 export const createPaymentSchema = z.object({
-    "rental_id": z.number().int().positive(),
+    "rental_id": z.int32().positive(),
 })
 
 export type CreatePayment = z.infer<typeof createPaymentSchema>
 
 
 export const NewPaymentSchema = createPaymentSchema.extend({
-    "amount": z.number().int().positive(),
+    "amount": z.int32().positive(),
     "status": z.enum([
         'creating'
     ])
@@ -18,10 +18,10 @@ export type NewPayment = z.infer<typeof NewPaymentSchema>
 
 
 export const paymentResponseSchema = z.object({
-    rental_id: z.number().int().positive(),
+    rental_id: z.int32().positive(),
     amount: z.string(),
     currency: z.literal('RUB'),
-    payment_id: z.number().int().positive(),
+    payment_id: z.int32().positive(),
     external_payment_id: z.uuid(),
     status: z.enum([
         'pending',
@@ -36,8 +36,8 @@ export type PaymentResponse = z.infer<typeof paymentResponseSchema>
 
 
 export const paymentStatusSchema = z.object({
-    payment_id: z.number().int().positive(),
-    rental_id: z.number().int().positive(),
+    payment_id: z.int32().positive(),
+    rental_id: z.int32().positive(),
     external_payment_id: z.uuid(),
 
     status: z.enum([

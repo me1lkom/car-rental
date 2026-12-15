@@ -1,19 +1,19 @@
 import { z } from 'zod';
 
 export const createUserSchema = z.object({
-    name: z.string().min(1),
-    surname: z.string().min(1),
-    email: z.email().toLowerCase(),
-    phone: z.string().min(1),
+    name: z.string().min(1).max(50),
+    surname: z.string().min(1).max(50),
+    email: z.email().toLowerCase().max(255),
+    phone: z.string().min(1).max(30),
     password: z.string().min(8)
 });
 export type NewUser = z.infer<typeof createUserSchema>;
 
 export const updateUserSchema = z.object({
-    name: z.string().min(1).optional(),
-    surname: z.string().min(1).optional(),
-    email: z.email().toLowerCase().optional(),
-    phone: z.string().min(1).optional()
+    name: z.string().min(1).max(50).optional(),
+    surname: z.string().min(1).max(50).optional(),
+    email: z.email().toLowerCase().max(255).optional(),
+    phone: z.string().min(1).max(30).optional()
 });
 export type UpdateUser = z.infer<typeof updateUserSchema>;
 
@@ -30,7 +30,7 @@ export type PasswordChange = z.infer<typeof passwordChangeSchema>
 const queryPositiveInt = z.string()
     .regex(/^[1-9]\d*$/)
     .transform(Number)
-    .pipe(z.number().int().positive());
+    .pipe(z.int32().positive());
 
 const queryNonNegativeInt = z.string()
     .regex(/^(0|[1-9]\d*)$/)

@@ -1,3 +1,5 @@
+# Для backend используйте backend/docker-compose.yml (миграции и payment).
+# Этот старый вариант оставлен для совместимости с запуском фронтенда.
 services:
   backend:
     build: ./backend
@@ -13,7 +15,7 @@ services:
       - JWT_SECRET_KEY=dev-secret
     depends_on:
       - postgres
-    command: ["node", "dist/index.js"]   # переопределяем неправильный CMD
+    command: ["node", "dist/index.js"]
 
   frontend:
     build: ./frontend

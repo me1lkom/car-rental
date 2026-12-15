@@ -4,11 +4,13 @@ on:
   push:
     paths:
       - "backend/**"
+      - "payment/**"
       - ".github/workflows/backend-tests.yml"
 
   pull_request:
     paths:
       - "backend/**"
+      - "payment/**"
       - ".github/workflows/backend-tests.yml"
   
   workflow_dispatch:
