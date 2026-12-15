@@ -1,9 +1,10 @@
+import { request } from './request.js';
 import { z } from 'zod';
 import { getYooKassaConfig } from '../config/yookassa.config.js';
 import { HttpError } from "../middleware/error-handler.js";
 
 const paymentResponseSchema = z.object({
-    id: z.string().min(1),
+    id: z.uuid(),
 
     status: z.enum([
         'pending',
@@ -18,14 +19,20 @@ const paymentResponseSchema = z.object({
     }),
 
     metadata: z.object({
-        payment_id: z.string(),
-        rental_id: z.string()
+        payment_id: z.string().regex(/^[1-9]\d*$/),
+        rental_id: z.string().regex(/^[1-9]\d*$/)
     }),
 
     confirmation: z.object({
         confirmation_url: z.url().optional()
     }).optional()
 });
+
+function parsePayment(data: unknown) {
+    const result = paymentResponseSchema.safeParse(data);
+    if (!result.success) throw new HttpError(502, 'Invalid YooKassa response');
+    return result.data;
+}
 
 function prepYooKassaConfig() {
     const { shopId, secretKey, apiUrl } = getYooKassaConfig();
@@ -46,7 +53,7 @@ export async function createYooKassaPayment(
 ) {
     const { credentials, apiUrl } = prepYooKassaConfig();
 
-    const response = await fetch(`${apiUrl}/payments`, {
+    const response = await request(`${apiUrl}/payments`, {
         method: 'POST',
 
         headers: {
@@ -58,24 +65,23 @@ export async function createYooKassaPayment(
         body: JSON.stringify(payload),
 
         signal: AbortSignal.timeout(40000)
-    });
+    }, true);
 
+    if (response.status === 504) throw new HttpError(504, 'YooKassa timeout');
     if (!response.ok) {
         console.error(`YooKassa API error: HTTP ${response.status}`);
 
         throw new HttpError(502, 'YooKassa API error');
     }
 
-    const data = await response.json();
-
-    return paymentResponseSchema.parse(data);
+    return parsePayment(response.data);
 }
 
 export async function checkPaymentStatusYooKassa(id: string) {
 
     const { credentials, apiUrl } = prepYooKassaConfig();
 
-    const response = await fetch(`${apiUrl}/payments/${id}`, {
+    const response = await request(`${apiUrl}/payments/${id}`, {
         method: 'GET',
 
         headers: {
@@ -83,19 +89,20 @@ export async function checkPaymentStatusYooKassa(id: string) {
         },
 
         signal: AbortSignal.timeout(40000)
-    });
+    }, true);
 
     if (response.status == 404) {
         return null;
     }
 
+    if (response.status === 504) throw new HttpError(504, 'YooKassa timeout');
     if (!response.ok) {
         console.error(`YooKassa API error: HTTP ${response.status}`);
 
         throw new HttpError(502, 'YooKassa API error');
     }
 
-    const data = await response.json();
-
-    return paymentResponseSchema.parse(data);
+    const payment = parsePayment(response.data);
+    if (payment.id !== id) throw new HttpError(502, 'Unexpected payment id');
+    return payment;
 }

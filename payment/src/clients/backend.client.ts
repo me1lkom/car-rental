@@ -1,3 +1,4 @@
+import { request } from './request.js';
 import { HttpError } from '../middleware/error-handler.js';
 import { getBackendConfig } from '../config/backend.config.js';
 
@@ -14,7 +15,7 @@ export async function sendPaymentStatus(data: PaymentStatusData, requestId: stri
 
     const { backendUrl, token } = getBackendConfig();
 
-    const response = await fetch(
+    const response = await request(
         `${backendUrl}/internal/payments/status`,
         {
             method: 'POST',

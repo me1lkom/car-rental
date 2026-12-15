@@ -18,6 +18,9 @@ export type NewPayment = z.infer<typeof NewPaymentSchema>
 
 
 export const paymentResponseSchema = z.object({
+    rental_id: z.number().int().positive(),
+    amount: z.string(),
+    currency: z.literal('RUB'),
     payment_id: z.number().int().positive(),
     external_payment_id: z.uuid(),
     status: z.enum([

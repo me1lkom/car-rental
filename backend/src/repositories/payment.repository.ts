@@ -14,25 +14,26 @@ export async function getSucceededPaymentAmount(rentalId: number, client: PoolCl
 
 export async function createPayment(
     client: PoolClient,
-    data: NewPayment
+    data: NewPayment & { return_url: string }
 ) {
     const createPaymentQuery = `
             INSERT INTO payments (
                 rental_id,
                 amount,
-                status
+                status, return_url
             )
             VALUES (
-                $1, $2, $3
+                $1, $2, $3, $4
             )
             RETURNING *
         `
 
-    const createPaymentResult = await client.query(
+    const createPaymentResult = await client.query<PaymentAttempt>(
         createPaymentQuery, [
         data.rental_id,
         data.amount,
         data.status,
+        data.return_url,
     ]
     )
 
@@ -101,6 +102,7 @@ export async function updatePaymentStatus(
         SET
             status = $2,
             external_payment_id = $3,
+            confirmation_url = NULL,
             updated_at = NOW(),
             paid_at = CASE
                 WHEN $2::varchar = 'succeeded' THEN NOW()
@@ -133,7 +135,7 @@ export async function getPaymentById(
             p.amount,
             p.currency,
             p.status,
-            p.confirmation_url,
+            CASE WHEN p.status = 'pending' THEN p.confirmation_url END AS confirmation_url,
             p.created_at,
             p.updated_at,
             p.paid_at
@@ -151,24 +153,49 @@ export async function getPaymentById(
     return result.rows[0] ?? null;
 }
 
-export async function getPendingPaymentByRentalId(
-    client: PoolClient,
-    rental_id: number
-) {
-    const query = `
-        SELECT
-            payment_id,
-            external_payment_id,
-            status,
-            confirmation_url
-        FROM payments
-        WHERE rental_id = $1
-            AND status = 'pending'
-            AND confirmation_url IS NOT NULL
-            AND external_payment_id IS NOT NULL
-    `;
+export type PaymentAttempt = {
+    payment_id: number;
+    rental_id: number;
+    amount: number;
+    currency: string;
+    idempotency_key: string;
+    external_payment_id: string | null;
+    status: 'creating' | 'pending' | 'succeeded' | 'canceled';
+    confirmation_url: string | null;
+    created_at: Date;
+    return_url: string | null;
+};
 
-    const result = await client.query(query, [rental_id]);
+export async function getActivePayment(client: PoolClient, rentalId: number) {
+    const result = await client.query<PaymentAttempt>(`
+        SELECT * FROM payments
+        WHERE rental_id = $1 AND status IN ('creating', 'pending')
+    `, [rentalId]);
+    return result.rows[0];
+}
 
-    return result.rows[0] ?? null;
+export async function readAttempt(id: number) {
+    const result = await pool.query<PaymentAttempt>('SELECT * FROM payments WHERE payment_id = $1', [id]);
+    return result.rows[0];
+}
+
+// Короткая блокировка для распределения работы. Сеть не держит транзакцию.
+// Просроченный creating выбираем один раз для предупреждения, без нового списания.
+export async function claimStalePayments() {
+    const result = await pool.query<PaymentAttempt>(`
+        UPDATE payments SET last_checked_at = NOW()
+        WHERE payment_id IN (
+            SELECT p.payment_id FROM payments p
+            JOIN rentals r USING (rental_id)
+            JOIN rental_statuses rs ON rs.status_id = r.status_id
+            WHERE rs.code = 'payment_in_progress'
+              AND p.status IN ('creating', 'pending')
+              AND GREATEST(p.updated_at, p.last_checked_at) < NOW() - INTERVAL '2 minutes'
+              AND (p.status = 'pending' OR p.last_checked_at IS NULL
+                   OR (p.return_url IS NOT NULL AND p.last_checked_at < p.created_at + INTERVAL '23 hours'))
+            ORDER BY GREATEST(p.updated_at, p.last_checked_at), p.payment_id
+            LIMIT 10 FOR UPDATE OF p SKIP LOCKED
+        ) RETURNING *
+    `);
+    return result.rows;
 }

@@ -9,7 +9,7 @@ type ApiParameter = {
     description?: string;
 };
 type EndpointOptions = {
-    tag: 'Reviews' | 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals';
+    tag: 'Reviews' | 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals' | 'Payments';
     summary: string;
     description?: string;
     security?: 'cookieAuth' | 'refreshCookie';
@@ -47,6 +47,8 @@ const errorDescription: Record<number, string> = {
     401: 'Авторизация отсутствует или недействительна',
     403: 'Недостаточно прав',
     404: 'Ресурс не найден',
+    502: 'Ошибка сервиса оплаты или некорректный ответ',
+    504: 'Истекло время ожидания сервиса оплаты',
     409: 'Конфликт данных или недопустимое действие'
 };
 
@@ -76,6 +78,20 @@ function endpoint({
         responses
     };
 }
+
+const paymentLink = { type: 'string', format: 'uri', nullable: true };
+const paymentStarted = objectOf({
+    payment_id: positiveId, external_payment_id: { type: 'string', format: 'uuid' },
+    status: { type: 'string', enum: ['pending', 'succeeded', 'canceled'] },
+    confirmation_url: paymentLink
+}, ['payment_id', 'external_payment_id', 'status', 'confirmation_url']);
+const startPayment = endpoint({
+    tag: 'Payments', summary: 'Начать или продолжить оплату своей аренды', security: 'cookieAuth',
+    description: 'Переходить по confirmation_url только при pending. При succeeded или canceled ссылка равна null. ' +
+        'После 502 или 504 можно повторить запрос с тем же rental_id. Для старого ключа возможен 409 до ручной сверки.',
+    body: objectOf({ rental_id: positiveId }, ['rental_id']), response: paymentStarted,
+    errors: [400, 401, 404, 409, 502, 504]
+});
 
 const reason = { type: 'string', minLength: 1, maxLength: 500, description: 'Причина без персональных данных' };
 const reasonBody = objectOf({ reason }, ['reason']);
@@ -218,6 +234,7 @@ export const openapiDocument = {
         { name: 'Users', description: 'Профили пользователей и администрирование' },
         { name: 'Cars', description: 'Каталог и управление автомобилями' },
         { name: 'Audit', description: 'Журнал изменений и история аренды' },
+        { name: 'Payments', description: 'Оплата аренды' },
         { name: 'Rentals', description: 'Заявки, оплата и управление арендой' }
     ],
     components: {
@@ -369,6 +386,25 @@ export const openapiDocument = {
         }
     },
     paths: {
+        '/payments': {
+            post: { ...startPayment, responses: {
+                ...startPayment.responses,
+                201: { ...startPayment.responses[200]!, description: 'Создан платёж со ссылкой' },
+                200: { ...startPayment.responses[200]!, description: 'Повтор или уже известен итог оплаты' }
+            } }
+        },
+        '/payments/{id}': {
+            get: endpoint({
+                tag: 'Payments', summary: 'Статус своего платежа в базе VELA', security: 'cookieAuth',
+                parameters: [idParameter], errors: [400, 401, 404],
+                response: objectOf({
+                    payment_id: positiveId, rental_id: positiveId, amount: int, currency: str,
+                    status: { type: 'string', enum: ['creating', 'pending', 'succeeded', 'canceled'] },
+                    confirmation_url: paymentLink, created_at: str, updated_at: str,
+                    paid_at: { type: 'string', nullable: true }
+                })
+            })
+        },
         '/cars/{id}/reviews': {
             get: endpoint({
                 tag: 'Reviews', summary: 'Опубликованные отзывы об автомобиле',

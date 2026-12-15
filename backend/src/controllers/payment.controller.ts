@@ -37,25 +37,7 @@ export async function createPayment(req: Request, res: Response) {
     }, auditContext(req))
 
     if (!result.ok) {
-        switch (result.reason) {
-            case 'RENTAL_ERROR':
-                return sendError(res, 404, 'Rental not found');
-
-            case 'PAYMENT_SERVICE_ERROR':
-                return sendError(res, 502, 'Payment service unavailable');
-
-            case 'INVALID_PAYMENT_RESPONSE':
-                return sendError(res, 502, 'Payment service invalid response');
-
-            case 'PAYMENT_ID_MISMATCH':
-                return sendError(res, 502, 'Payment not found');
-
-            case 'UNEXPECTED_PAYMENT_STATE':
-                return sendError(res, 409, 'Payment unavailable');
-
-            case 'PAYMENT_UPDATE_ERROR':
-                return sendError(res, 500, 'Payment unavailable');
-        }
+        return sendError(res, 404, 'Rental not found');
     }
 
     return res.status(result.reused ? 200 : 201).json(result.data);
