@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import auditRouter from './routes/audit.routes.js';
-import express from 'express';
+import express, { type Request, type Response } from 'express';
 import { pinoHttp } from 'pino-http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import 'dotenv/config';
@@ -19,6 +19,28 @@ import { openapiDocument } from './docs/openapi.js';
 
 const app = express();
 
+// При переходе в общий обработчик ошибок Express сбрасывает req.baseUrl.
+function mount(prefix: string, router: express.Router) {
+    app.use(prefix, (_req, res, next) => {
+        res.locals.routePrefix = prefix;
+        next();
+    }, router);
+}
+
+// Берём шаблон Express, чтобы /cars/1 и /cars/2 попали в одну серию.
+function httpFields(req: IncomingMessage, res: ServerResponse) {
+    const { route } = req as Request;
+    const prefix = (res as Response).locals.routePrefix ?? '';
+    return {
+        method: req.method,
+        route: typeof route?.path === 'string'
+            ? (prefix + route.path).replace(/\/$/, '') || '/'
+            : 'unmatched',
+        status: res.statusCode,
+        healthcheck: req.headers['user-agent'] === 'vela-healthcheck'
+    };
+}
+
 app.use(pinoHttp({
     genReqId(req, res) {
         const upstream = req.headers['x-request-id'];
@@ -29,6 +51,8 @@ app.use(pinoHttp({
         return id;
     },
     customProps: req => ({ request_id: req.id }),
+    customSuccessObject: (req, res, fields) => ({ ...fields, ...httpFields(req, res) }),
+    customErrorObject: (req, res, _error, fields) => ({ ...fields, ...httpFields(req, res) }),
     wrapSerializers: false,
 
     serializers: {
@@ -58,21 +82,21 @@ app.use('/docs',
     swaggerUi.setup(openapiDocument)
 );
 
-app.use('/audit', auditRouter);
+mount('/audit', auditRouter);
 
-app.use('/cars', carsRouter);
+mount('/cars', carsRouter);
 
-app.use('/users', userRouter);
+mount('/users', userRouter);
 
-app.use('/auth', authUsers)
+mount('/auth', authUsers)
 
-app.use('/rentals', rentalsRouter)
+mount('/rentals', rentalsRouter)
 
-app.use('/payments', paymentRouter)
+mount('/payments', paymentRouter)
 
-app.use('/internal', internalRouter);
+mount('/internal', internalRouter);
 
-app.use('/extras', extraRouter);
+mount('/extras', extraRouter);
 
 app.use((req, res) => {
     return sendError(res, 404, 'Route not found');

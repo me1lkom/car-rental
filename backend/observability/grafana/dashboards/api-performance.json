@@ -1,0 +1,921 @@
+{
+  "uid": "vela-api",
+  "title": "01 · API и производительность",
+  "description": "Завершённые HTTP-запросы backend и payment. Проверки Docker с меткой healthcheck исключены. Выберите сервис вверху.",
+  "schemaVersion": 41,
+  "version": 1,
+  "tags": [
+    "VELA"
+  ],
+  "editable": true,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Сервис",
+        "type": "custom",
+        "query": "backend,payment",
+        "multi": false,
+        "includeAll": true,
+        "allValue": "backend|payment",
+        "current": {
+          "text": "backend",
+          "value": "backend"
+        },
+        "options": [
+          {
+            "text": "backend",
+            "value": "backend",
+            "selected": true
+          },
+          {
+            "text": "payment",
+            "value": "payment",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Запросы",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | __error__=\"\" [$__range]))",
+          "legendFormat": "Запросы",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Запросы/с",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | __error__=\"\" [$__range]))",
+          "legendFormat": "Запросы/с",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Среднее время",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__range]) by ()",
+          "legendFormat": "Среднее время",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "P95",
+      "description": "95% запросов уложились в это время.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, {service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__range]) by ()",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Ответы 4xx",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | code=~\"4..\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Ответы 4xx",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Ответы 5xx",
+      "description": "За выбранный период по данным Loki.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | code=~\"5..\" | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "Ответы 5xx",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Запросы по методам",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (verb)(rate({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json verb=\"method\" | __error__=\"\" [$__auto]))",
+          "legendFormat": "{{verb}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Время ответа",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__auto]) by ()",
+          "legendFormat": "Среднее",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "expr": "quantile_over_time(0.95, {service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__auto]) by ()",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "expr": "quantile_over_time(0.99, {service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | unwrap ms | __error__=\"\" [$__auto]) by ()",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Коды ответов",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (code)(rate({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | __error__=\"\" [$__auto]))",
+          "legendFormat": "HTTP {{code}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Доля ответов 5xx",
+      "description": "Только интервалы с запросами.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (sum(rate({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | code=~\"5..\" | __error__=\"\" [$__auto])) or vector(0)) / (sum(rate({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | __error__=\"\" [$__auto])) > 0)",
+          "legendFormat": "Ошибки сервера",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Частые маршруты · топ-8",
+      "description": "За выбранный период.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(8, sum by (service_name,verb,endpoint)(count_over_time({service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json endpoint=\"route\", verb=\"method\" | endpoint!=\"\" | __error__=\"\" [$__range])))",
+          "legendFormat": "{{service_name}} · {{verb}} {{endpoint}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Метод"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервис"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Количество"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Количество",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "Маршрут",
+              "verb": "Метод",
+              "service_name": "Сервис",
+              "code": "Код HTTP",
+              "initiator": "Инициатор",
+              "op": "Событие",
+              "Value #A": "Количество",
+              "Value": "Количество"
+            },
+            "indexByName": {
+              "Time": 0,
+              "service_name": 1,
+              "verb": 2,
+              "endpoint": 3,
+              "Value #A": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Медленные маршруты · P95",
+      "description": "За выбранный период.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(8, quantile_over_time(0.95, {service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | json ms=\"responseTime\" | json endpoint=\"route\", verb=\"method\" | endpoint!=\"\" | unwrap ms | __error__=\"\" [$__range]) by (service_name,verb,endpoint))",
+          "legendFormat": "{{service_name}} · {{verb}} {{endpoint}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Нет данных",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Метод"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервис"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "P95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "Маршрут",
+              "verb": "Метод",
+              "service_name": "Сервис",
+              "code": "Код HTTP",
+              "initiator": "Инициатор",
+              "op": "Событие",
+              "Value #A": "P95",
+              "Value": "P95"
+            },
+            "indexByName": {
+              "Time": 0,
+              "service_name": 1,
+              "verb": 2,
+              "endpoint": 3,
+              "Value #A": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Ответы 5xx · последние запросы",
+      "description": "До 100 последних записей. Раскройте строку для просмотра полей и request_id.",
+      "datasource": {
+        "type": "loki",
+        "uid": "dg2l0l253bgn4e"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\"${service:regex}\"} |= \"responseTime\" | json probe=\"healthcheck\", code=\"status\" | probe!=\"true\" | code!=\"\" | code=~\"5..\" | __error__=\"\"",
+          "legendFormat": "",
+          "datasource": {
+            "type": "loki",
+            "uid": "dg2l0l253bgn4e"
+          },
+          "editorMode": "code",
+          "queryType": "range",
+          "maxLines": 100,
+          "direction": "backward"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "prettifyLogMessage": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "VELA",
+      "tags": [
+        "VELA"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}
