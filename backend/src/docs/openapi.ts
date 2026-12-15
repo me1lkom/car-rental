@@ -1,3 +1,5 @@
+import { reasonCodes } from '../schemas/reviews.schema.js';
+
 type Schema = Record<string, unknown>;
 type ApiParameter = {
     name: string;
@@ -7,7 +9,7 @@ type ApiParameter = {
     description?: string;
 };
 type EndpointOptions = {
-    tag: 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals';
+    tag: 'Reviews' | 'Audit' | 'Auth' | 'Users' | 'Cars' | 'Rentals';
     summary: string;
     description?: string;
     security?: 'cookieAuth' | 'refreshCookie';
@@ -91,6 +93,27 @@ const auditList = (entry: Schema) => objectOf({
         total: int, limit: int, offset: int, has_more: { type: 'boolean' }
     })
 });
+
+const rating = { type: 'integer', minimum: 1, maximum: 5 };
+const reviewContent = { rating, comment: { ...str, minLength: 10, maxLength: 1000 } };
+const reviewStatus = { ...str, enum: ['pending', 'published', 'rejected', 'hidden'] };
+const version = { ...positiveId, description: 'Текущая версия отзыва. При конфликте 409 обновите данные.' };
+const reasonCode = { ...str, enum: reasonCodes };
+const reviewTimestamp = { ...str, format: 'date-time' };
+const reviewBase = { review_id: positiveId, ...reviewContent };
+const reviewParameters = [...auditPagination, query('status', reviewStatus)];
+const securedReview = { tag: 'Reviews', security: 'cookieAuth' } as const;
+
+function moderation(summary: string, requiresReason = false) {
+    return { patch: endpoint({
+        ...securedReview, summary, parameters: [idParameter],
+        description: 'Самомодерация запрещена. Старая версия или неверный статус возвращают 409.',
+        body: requiresReason
+            ? objectOf({ version, reason_code: reasonCode, reason }, ['version', 'reason_code', 'reason'])
+            : objectOf({ version }, ['version']),
+        response: schemaRef('Review'), errors: [400, 401, 403, 404, 409]
+    }) };
+}
 
 const carProperties = {
     license_plate: str,
@@ -190,6 +213,7 @@ export const openapiDocument = {
     },
     servers: [{ url: '/' }],
     tags: [
+        { name: 'Reviews', description: 'Отзывы об автомобилях и модерация' },
         { name: 'Auth', description: 'Регистрация, вход и управление токенами' },
         { name: 'Users', description: 'Профили пользователей и администрирование' },
         { name: 'Cars', description: 'Каталог и управление автомобилями' },
@@ -249,7 +273,29 @@ export const openapiDocument = {
                 metadata: changes
             }),
             CarUpdate: objectOf({ ...carProperties, reason }),
+            Review: objectOf({
+                ...reviewBase, status: reviewStatus, version,
+                created_at: reviewTimestamp, updated_at: reviewTimestamp,
+                published_at: { ...reviewTimestamp, nullable: true },
+                moderated_at: { ...reviewTimestamp, nullable: true },
+                reason_code: { ...reasonCode, enum: [...reasonCodes, null], nullable: true },
+                reason: { ...reason, nullable: true },
+                can_edit: { type: 'boolean', description: 'В ответах для автора' },
+                moderated_by: { ...positiveId, nullable: true, description: 'Только при модерации' },
+                author: objectOf({ user_id: positiveId, name: str }),
+                car: objectOf({ car_id: positiveId, brand: str, model: str }),
+                rental: objectOf({ rental_id: positiveId, start_date: date, end_date: date, duration_days: int })
+            }),
+            PublicReview: objectOf({
+                ...reviewBase, published_at: reviewTimestamp, author: objectOf({ name: str }),
+                rental: objectOf({
+                    month: { ...int, minimum: 1, maximum: 12, description: 'Месяц начала аренды' },
+                    year: int, duration_days: { ...int, description: 'Обе даты включены' }
+                })
+            }),
             Car: objectOf({
+                average_rating: { type: 'number', nullable: true, description: 'Средняя оценка опубликованных отзывов' },
+                reviews_count: int,
                 car_id: positiveId,
                 ...carProperties,
                 deleted_at: { type: 'string', format: 'date-time', nullable: true },
@@ -291,6 +337,9 @@ export const openapiDocument = {
                 pricing_type: { type: 'string', enum: ['fixed', 'per_day'] }
             }),
             Rental: objectOf({
+                can_review: { type: 'boolean', description: 'Для своей аренды в /rentals/my и /rentals/{id}' },
+                review: { ...objectOf({ review_id: positiveId, version, status: reviewStatus, rating,
+                    can_edit: { type: 'boolean' } }), nullable: true },
                 rental_id: positiveId,
                 ...rentalFields,
                 extras: arrayOf(schemaRef('RentalExtra')),
@@ -317,6 +366,51 @@ export const openapiDocument = {
         }
     },
     paths: {
+        '/cars/{id}/reviews': {
+            get: endpoint({
+                tag: 'Reviews', summary: 'Опубликованные отзывы об автомобиле',
+                parameters: [idParameter, ...auditPagination, query('rating', rating),
+                    query('sort', { ...str, enum: ['newest', 'oldest', 'rating_desc', 'rating_asc'], default: 'newest' })],
+                response: auditList(schemaRef('PublicReview')), errors: [400, 404]
+            })
+        },
+        '/reviews': {
+            post: endpoint({
+                ...securedReview, summary: 'Отправить отзыв на модерацию', status: 201,
+                description: 'Один отзыв на свою завершённую аренду без ограничения срока. После создания аренда закрыта для правок.',
+                body: objectOf({ rental_id: positiveId, ...reviewContent }, ['rental_id', 'rating', 'comment']),
+                response: schemaRef('Review'), errors: [400, 401, 404, 409]
+            }),
+            get: endpoint({
+                ...securedReview, summary: 'Все отзывы (manager/admin)',
+                description: 'Для очереди укажите status=pending. Сначала идут самые ранние отправки.',
+                parameters: [...reviewParameters, query('rating', rating), query('moderated_by', positiveId),
+                    query('user_id', positiveId), query('car_id', positiveId), query('rental_id', positiveId)],
+                response: auditList(schemaRef('Review')), errors: [400, 401, 403]
+            })
+        },
+        '/reviews/my': {
+            get: endpoint({ ...securedReview, summary: 'Мои отзывы', parameters: reviewParameters,
+                response: auditList(schemaRef('Review')), errors: [400, 401] })
+        },
+        '/reviews/{id}': {
+            get: endpoint({ ...securedReview, summary: 'Отзыв по ID (автор или manager/admin)',
+                parameters: [idParameter], response: schemaRef('Review'), errors: [400, 401, 404] }),
+            patch: endpoint({ ...securedReview, summary: 'Исправить свой отклонённый отзыв и отправить повторно',
+                description: 'Передайте оба поля и текущую версию. Измените оценку или текст.',
+                parameters: [idParameter], body: objectOf({ ...reviewContent, version }, ['rating', 'comment', 'version']),
+                response: schemaRef('Review'), errors: [400, 401, 404, 409] })
+        },
+        '/reviews/{id}/publish': moderation('Опубликовать ожидающий отзыв (manager/admin)'),
+        '/reviews/{id}/reject': moderation('Отклонить ожидающий отзыв (manager/admin)', true),
+        '/reviews/{id}/hide': moderation('Скрыть публикацию (manager/admin)', true),
+        '/reviews/{id}/restore': moderation('Восстановить скрытый отзыв (admin)'),
+        '/reviews/{id}/history': {
+            get: endpoint({ ...securedReview, summary: 'История отзыва (manager/admin)',
+                parameters: [idParameter, ...auditPagination], errors: [400, 401, 403, 404],
+                response: auditList(objectOf({ ...eventFields, actor: objectOf({ role: str, name: { ...str, nullable: true } }),
+                    reason_code: { ...str, nullable: true }, comment_changed: { type: 'boolean', nullable: true } })) })
+        },
         '/audit': {
             get: endpoint({
                 tag: 'Audit', summary: 'Журнал действий (admin)', security: 'cookieAuth',
@@ -628,7 +722,7 @@ export const openapiDocument = {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Редактировать аренду (admin)', security: 'cookieAuth',
                 description: 'pending и confirmed — перенос дат и замена автомобиля любого тарифа. ' +
-                    'active — только замена автомобиля. completed — только исправление дат. Остальные статусы закрыты.',
+                    'active — только замена автомобиля. completed — только исправление дат до создания отзыва. Остальные статусы закрыты.',
                 parameters: [idParameter], body: schemaRef('RentalUpdate'),
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })

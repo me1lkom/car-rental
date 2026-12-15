@@ -1,3 +1,4 @@
+import reviewsRouter from './routes/reviews.routes.js';
 import { randomUUID } from 'node:crypto';
 import auditRouter from './routes/audit.routes.js';
 import express, { type Request, type Response } from 'express';
@@ -81,6 +82,8 @@ app.use('/docs',
     swaggerUi.serve,
     swaggerUi.setup(openapiDocument)
 );
+
+mount('/reviews', reviewsRouter);
 
 mount('/audit', auditRouter);
 

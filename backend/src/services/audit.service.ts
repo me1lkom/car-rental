@@ -29,6 +29,8 @@ export function diff(before: Fields, after: Fields, keys: string[]) {
 function summary(ctx: AuditContext, event: AuditEvent) {
     return {
         actor_type: ctx.actor_type, actor_id: ctx.actor_id,
+        ...(event.action.startsWith('review.') && event.metadata?.reason_code
+            ? { reason_code: event.metadata.reason_code } : {}),
         actor_role: ctx.actor_role, action: event.action, entity_id: event.entity_id,
         entity_type: event.action.split('.')[0], changed_fields: [
             ...Object.keys(event.new_values ?? {}),

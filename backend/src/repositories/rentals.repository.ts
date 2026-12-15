@@ -22,7 +22,15 @@ const rentalExtrasFields = `
     ) AS extras
 `;
 
-export async function getRentals(filters: RentalsFilter) {
+const reviewFields = `
+    (rs.code = 'completed' AND v.review_id IS NULL) AS can_review,
+    CASE WHEN v.review_id IS NOT NULL THEN json_build_object(
+        'review_id', v.review_id, 'rating', v.rating, 'status', v.status,
+        'version', v.version, 'can_edit', v.status = 'rejected'
+    ) END AS review,
+`;
+
+export async function getRentals(filters: RentalsFilter, own = false) {
     const conditions: string[] = [];
     const values: (string | number | string[])[] = [];
 
@@ -94,6 +102,7 @@ export async function getRentals(filters: RentalsFilter) {
                 rs.name AS status_name,
                 rs.code AS status_code,
                 r.hold_expires_at,
+                ${own ? reviewFields : ''}
                 ${rentalExtrasFields},
                 json_build_object(
                     'car_id', c.car_id,
@@ -111,12 +120,13 @@ export async function getRentals(filters: RentalsFilter) {
                     'phone', u.phone
                 ) as user
             FROM rentals AS r
+            ${own ? 'LEFT JOIN reviews v ON v.rental_id = r.rental_id' : ''}
             JOIN cars AS c ON r.car_id = c.car_id
             JOIN rental_statuses AS rs ON r.status_id = rs.status_id
             JOIN users AS u ON r.user_id = u.user_id
             JOIN roles AS rl ON u.role_id = rl.role_id
             ${whereClause}
-            ORDER BY rental_id DESC
+            ORDER BY r.rental_id DESC
             LIMIT $${limitParams} OFFSET $${offsetParams}
         `, paginationValues);
 
@@ -151,6 +161,7 @@ export async function getRentalById(rental_id: number, user_id?: number) {
             rs.name AS status_name,
             rs.code AS status_code,
             r.hold_expires_at,
+            ${reviewFields}
             ${rentalExtrasFields},
             json_build_object(
                 'car_id', c.car_id,
@@ -168,6 +179,7 @@ export async function getRentalById(rental_id: number, user_id?: number) {
                 'phone', u.phone
             ) as user
         FROM rentals AS r
+        LEFT JOIN reviews v ON v.rental_id = r.rental_id
         JOIN cars AS c ON r.car_id = c.car_id
         JOIN rental_statuses AS rs ON r.status_id = rs.status_id
         JOIN users AS u ON r.user_id = u.user_id

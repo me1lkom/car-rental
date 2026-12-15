@@ -1,3 +1,4 @@
+import { hasReview } from '../repositories/reviews.repository.js';
 import {
     getRentals as getRentalsRepository,
     getRentalById as getRentalByIdRepository,
@@ -34,7 +35,7 @@ export async function getRentals(filters: RentalsFilter) {
 }
 
 export async function getMyRentals(filters: RentalsFilter) {
-    const result = await getRentalsRepository(filters);
+    const result = await getRentalsRepository(filters, true);
 
     return {
         items: result.rentals,
@@ -57,6 +58,11 @@ export async function getRentalById(rental_id: number, role: string, user_id: nu
             ok: false,
             reason: 'RENTAL_NOT_FOUND'
         } as const;
+    }
+
+    if (rental.user.user_id !== user_id) {
+        delete rental.can_review;
+        delete rental.review;
     }
 
     return {
@@ -323,7 +329,7 @@ async function updateRentalService(
         if (status === 'active' && (data.start_date !== undefined || data.end_date !== undefined)) {
             return denied;
         }
-        if (status === 'completed' && data.car_id !== undefined) {
+        if (status === 'completed' && (data.car_id !== undefined || await hasReview(client, rentalId))) {
             return denied;
         }
 
