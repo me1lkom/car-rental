@@ -124,7 +124,7 @@ export async function getUserById(id: number) {
             r.name AS role, 
             u.created_at,
             u.blocked_at,
-            json_agg( 
+            COALESCE(json_agg(
                 json_build_object(
                     'car_id', c.car_id,
                     'license_plate', c.license_plate,
@@ -132,7 +132,7 @@ export async function getUserById(id: number) {
                     'model', c.model,
                     'year', c.year
                 )
-            ) FILTER (WHERE c.car_id IS NOT NULL) AS favorite_cars
+            ) FILTER (WHERE c.car_id IS NOT NULL), '[]'::json) AS favorite_cars
         FROM users u
         JOIN roles r ON u.role_id = r.role_id
         LEFT JOIN favorite f ON f.user_id = u.user_id
@@ -172,6 +172,19 @@ export async function updateUser(id: number, updates: UpdateUser, client: PoolCl
     const result = await client.query(query, values);
 
     return result.rows[0];
+}
+
+// Одинаковый порядок при двух одновременных блокировках. После ожидания
+// PostgreSQL повторно проверит blocked_at у изменившихся строк.
+export async function isLastAdmin(id: number, client: PoolClient) {
+    const { rows } = await client.query<{ user_id: number }>(`
+        SELECT u.user_id FROM users u JOIN roles r USING (role_id)
+        WHERE r.name = 'admin' AND u.blocked_at IS NULL
+          AND EXISTS (SELECT 1 FROM users target WHERE target.user_id = $1 AND target.role_id = r.role_id)
+        ORDER BY u.user_id
+        FOR NO KEY UPDATE OF u
+    `, [id]);
+    return rows.length === 1 && rows[0]?.user_id === id;
 }
 
 export async function blockUser(

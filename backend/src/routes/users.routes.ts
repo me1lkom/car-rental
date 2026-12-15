@@ -18,7 +18,6 @@ router.patch('/:id/admin', checkAuth, checkRole('admin'), updateUser);
 
 router.patch('/:id', checkAuth, selfCheck, updateUser);
 
-// TODO: при блокировке отзывать все сессии в одной транзакции; после разблокировки требовать новый вход.
 router.patch('/:id/block', checkAuth, checkRole('admin'), blockUser);
 
 router.patch('/:id/unblock', checkAuth, checkRole('admin'), unblockUser)

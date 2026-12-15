@@ -1,3 +1,4 @@
+import { withTransaction } from '../db/transaction.js';
 import type { AuditContext } from '../types/audit.js';
 import { withAudit, diff } from './audit.service.js';
 import {
@@ -11,10 +12,11 @@ import {
     restoreCar as restoreCarRepository,
     getCarAttributes as getCarAttributesRepository,
     findCarUnavailablePeriods as findCarUnavailablePeriodsRepository,
-    getFavoriteCars as getFavoriteCarsRepository,
-    addFavoriteCar as addFavoriteCarRepository,
-    deleteFavoriteCar as deleteFavoriteCarRepository,
-    findFavoriteCar as findFavoriteCarRepository
+    lockFavoriteOwner,
+    addFavoriteCar,
+    deleteFavoriteCar,
+    clearCarFavorites,
+    countFavorites
 } from '../repositories/cars.repository.js';
 import type { NewCar, UpdateCar, CarsFilter } from '../schemas/cars.schema.js';
 
@@ -78,8 +80,11 @@ export async function temporaryFindAllCars() {
 export async function deleteCar(id: number, ctx: AuditContext) {
     return withAudit(ctx, async (client, record) => {
         const car = await deleteCarRepository(id, client);
-        if (car) record({ action: 'car.deleted', entity_id: id,
-            old_values: { deleted_at: null }, new_values: { deleted_at: car.deleted_at } });
+        if (car) {
+            await clearCarFavorites(id, client);
+            record({ action: 'car.deleted', entity_id: id,
+                old_values: { deleted_at: null }, new_values: { deleted_at: car.deleted_at } });
+        }
         return car;
     });
 }
@@ -87,6 +92,8 @@ export async function deleteCar(id: number, ctx: AuditContext) {
 export async function restoreCar(id: number, ctx: AuditContext) {
     return withAudit(ctx, async (client, record) => {
         const before = await lockCar(id, client);
+        // Старые удаления до введения очистки могли оставить скрытые связи.
+        if (before?.deleted_at) await clearCarFavorites(id, client);
         const car = await restoreCarRepository(id, client);
         if (before?.deleted_at && car) record({ action: 'car.restored', entity_id: id,
             old_values: { deleted_at: before.deleted_at }, new_values: { deleted_at: null } });
@@ -118,42 +125,19 @@ export async function findCarUnavailablePeriods(id: number) {
 }
 
 export async function favoriteCar(user_id: number, car_id: number) {
+    return withTransaction(async client => {
+        // Сначала машина, затем владелец. Удаление машины блокирует ту же строку.
+        const car = await lockCar(car_id, client);
+        if (!car || car.deleted_at) return { ok: false, reason: 'CAR_NOT_FOUND' } as const;
 
-
-    const car = await findFavoriteCarRepository(user_id, car_id);
-
-    if (car) {
-        await deleteFavoriteCarRepository(user_id, car_id);
-        return {
-            ok: true,
-            car_id,
-            is_favorite: false
-        } as const;
-    }
-
-    const checkCar = await findCarsById(car_id);
-
-    if (!checkCar) {
-        return {
-            ok: false,
-            reason: 'CAR_NOT_FOUND'
-        } as const;
-    }
-
-    const cars = await getFavoriteCarsRepository(user_id);
-
-    if (cars.length >= 10) {
-        return {
-            ok: false,
-            reason: 'TOO_MANY_CARS_IN_FAVORITES'
-        } as const;
-    }
-
-    await addFavoriteCarRepository(user_id, car_id);
-
-    return {
-        ok: true,
-        car_id,
-        is_favorite: true
-    } as const;
+        await lockFavoriteOwner(user_id, client);
+        if (await deleteFavoriteCar(user_id, car_id, client)) {
+            return { ok: true, car_id, is_favorite: false } as const;
+        }
+        if (await countFavorites(user_id, client) >= 10) {
+            return { ok: false, reason: 'TOO_MANY_CARS_IN_FAVORITES' } as const;
+        }
+        await addFavoriteCar(user_id, car_id, client);
+        return { ok: true, car_id, is_favorite: true } as const;
+    });
 }

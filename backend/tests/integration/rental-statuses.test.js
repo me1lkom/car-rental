@@ -1,4 +1,7 @@
-import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { activateRental, completeRental, cancelRental } from '../../dist/services/rentals.service.js';
+import pool from '../../dist/db/database.js';
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 
 import { db } from './helpers/db.js';
@@ -25,10 +28,10 @@ let clientCookie;
 function dateInDays(days) {
     const date = new Date();
     date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
+    return date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
 }
 
-async function prepareRental(status = 'pending_payment') {
+async function prepareRental(status = 'pending_payment', start = 0) {
     const car = await createTestCar();
     carIds.push(car.car_id);
 
@@ -50,8 +53,8 @@ async function prepareRental(status = 'pending_payment') {
     `, [
         clientId,
         car.car_id,
-        dateInDays(30),
-        dateInDays(32),
+        dateInDays(start),
+        dateInDays(start + 2),
         status
     ]);
 
@@ -107,7 +110,7 @@ afterAll(async () => {
             await db.query('DELETE FROM users WHERE user_id = $1', [id]);
         }
     } finally {
-        await db.end();
+        await Promise.all([db.end(), pool.end()]);
     }
 });
 
@@ -172,6 +175,53 @@ describe('Жизненный цикл аренды', () => {
 
         expect(response.status).toBe(200);
         expect(await getStatus(id)).toBe(expected);
+    });
+
+    test.each([
+        ['confirmed', 'activate', 30],
+        ['active', 'complete', 30],
+        ['active', 'cancel', 0]
+    ])('Обычный режим запрещает %s → %s', async (initial, action, start) => {
+        const id = await prepareRental(initial, start);
+        await request(BASE_URL).patch('/rentals/' + id + '/' + action).set('Cookie', adminCookie)
+            .send({ reason: 'Проверка', demo: true }).expect(409);
+        expect(await getStatus(id)).toBe(initial);
+    });
+
+    test('Нельзя начать оплату после перевода машины в обслуживание', async () => {
+        const id = await prepareRental();
+        await db.query(`UPDATE cars SET status = 'maintenance'
+            WHERE car_id = (SELECT car_id FROM rentals WHERE rental_id = $1)`, [id]);
+        await request(BASE_URL).post('/payments').set('Cookie', clientCookie)
+            .send({ rental_id: id }).expect(409, { error: 'Car unavailable' });
+        expect(await getStatus(id)).toBe('pending_payment');
+        expect((await db.query('SELECT 1 FROM payments WHERE rental_id = $1', [id])).rowCount).toBe(0);
+    });
+
+    test('Деморежим действует только для администратора вне production и отмечается в аудите', async () => {
+        const id = await prepareRental('confirmed', 30);
+        const active = await prepareRental('active');
+        const context = (role = 'admin') => ({
+            actor_type: 'user', actor_id: userIds[1], actor_role: role,
+            request_id: randomUUID(), log: { info: vi.fn(), error: vi.fn() }
+        });
+        try {
+            vi.stubEnv('RENTAL_DEMO_MODE', 'true');
+            vi.stubEnv('NODE_ENV', 'production');
+            expect((await activateRental(id, context())).ok).toBe(false);
+            vi.stubEnv('NODE_ENV', 'test');
+            expect((await activateRental(id, context('manager'))).ok).toBe(false);
+            expect((await activateRental(id, context())).ok).toBe(true);
+            expect((await completeRental(id, context())).ok).toBe(true);
+            expect((await cancelRental(active, { ...context(), reason: 'Демонстрация' })).ok).toBe(true);
+            const log = await db.query(`SELECT metadata FROM audit_logs WHERE entity_type = 'rental'
+                AND entity_id = ANY($1) AND action IN ('rental.activated','rental.completed','rental.cancelled')`,
+                [[id, active]]);
+            expect(log.rowCount).toBe(3);
+            expect(log.rows.every(row => row.metadata.demo_override === true)).toBe(true);
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 
     test('Нельзя подтвердить неоплаченную аренду', async () => {

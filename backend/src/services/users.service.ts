@@ -4,6 +4,7 @@ import { withAudit } from './audit.service.js';
 import type { NewUser, UpdateUser, NewUserRecord, PasswordChange, UsersFilter } from '../schemas/users.schema.js';
 import {
     lockUser,
+    isLastAdmin,
     getUsers as getUsersRepository,
     createUser as createUserRepository,
     getUserById as getUserByIdRepository,
@@ -101,6 +102,9 @@ export async function updateUser(id: number, updates: UpdateUser, ctx: AuditCont
 
 export async function blockUser(id: number, ctx: AuditContext) {
     const result = await withAudit(ctx, async (client, record) => {
+        if (await isLastAdmin(id, client)) {
+            return { ok: false, reason: 'LAST_ADMIN' } as const;
+        }
         const blockUser = await blockUserRepository(id, client);
         if (!blockUser) {
             return {
