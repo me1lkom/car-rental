@@ -261,6 +261,19 @@ export async function updateRentalAfterPayment(
     return result.rows[0] ?? null;
 }
 
+// В истории проверяем только пересечение включительных дат, без буфера календаря продаж.
+export async function hasCompletedOverlap(
+    client: PoolClient, carId: number, rentalId: number, startDate: string, endDate: string
+) {
+    const result = await client.query(`
+        SELECT 1 FROM rentals r JOIN rental_statuses rs USING (status_id)
+        WHERE r.car_id = $1 AND r.rental_id <> $2 AND rs.code = 'completed'
+          AND r.start_date <= $4::date AND r.end_date >= $3::date
+        LIMIT 1
+    `, [carId, rentalId, startDate, endDate]);
+    return result.rowCount !== 0;
+}
+
 export async function findConflictingRentals(
     car_id: number,
     start_date: string,

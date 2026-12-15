@@ -72,6 +72,11 @@ export async function createPayment(paymentData: InputPaymentData, ctx: AuditCon
             return null;
         }
 
+        // Уже запущенная оплата обрабатывается выше. Проверяем только новый платёж.
+        if (currentCar.status !== 'available') {
+            throw new HttpError(409, 'Car unavailable');
+        }
+
         const payment = await createPaymentRepository(client, {
             rental_id,
             amount: rental.total_price,

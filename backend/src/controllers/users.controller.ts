@@ -99,9 +99,10 @@ export async function blockUser(req: Request, res: Response) {
     const result = await blockUserService(id, auditContext(req, 'required'));
 
     if (!result.ok) {
-        if (result.reason === 'INVALID_USER_BLOCK') {
-            return sendError(res, 404, 'User not found');
+        if (result.reason === 'LAST_ADMIN') {
+            return sendError(res, 409, 'Cannot block the last active administrator');
         }
+        return sendError(res, 404, 'User not found');
     }
 
     res.status(200).json(result.user);

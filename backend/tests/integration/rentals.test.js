@@ -453,6 +453,22 @@ describe('Ограничения редактирования аренды', () 
         expect(result.body.rental).toMatchObject({ ...move(-15), car_id: car.car_id, total_price: 9000 });
     });
 
+    test('История не пересекается даже на один день, соседние даты допустимы', async () => {
+        const { id, car } = await paidRental('completed', -30);
+        await prepareRental(car.car_id, -20, -18, 'completed');
+        await editRental(id, 'admin', move(5)).expect(409);
+        await editRental(id, 'admin', move(-22)).expect(409);
+        await editRental(id, 'admin', move(-23)).expect(200);
+    });
+
+    test('Два исправления истории одной машины не могут занять один период', async () => {
+        const { id, car } = await paidRental('completed', -40);
+        const other = await prepareRental(car.car_id, -30, -28, 'completed');
+        await recordPayment(other);
+        const results = await Promise.all([id, other].map(n => editRental(n, 'admin', move(-10))));
+        expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    });
+
     test('Нет успешного платежа или сумма отличается', async () => {
         const car = await prepareCar();
         const id = await prepareRental(car.car_id, 10, 12);

@@ -8,6 +8,7 @@ import {
     createRental as createRentalRepository,
     addRentalExtras,
     getCarsForRentalEdit,
+    hasCompletedOverlap,
     updateRentalStatus as updateRentalStatusRepository,
     updateRentalManager as updateRentalManagerRepository,
     updateRental as updateRentalRepository,
@@ -100,13 +101,15 @@ export function calculateRentalPrice(
     return total;
 }
 
+function todayInMoscow() {
+    return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+}
+
 export async function createRental(user_id: number, rental: NewRental, ctx: AuditContext) {
     return withAudit(ctx, async (client, record) => {
 
         // проверка начальной даты
-        const today = new Date().toLocaleDateString('sv-SE', {
-            timeZone: 'Europe/Moscow'
-        });
+        const today = todayInMoscow();
         if (rental.start_date < today) {
             return {
                 ok: false,
@@ -217,10 +220,19 @@ async function changeRentalStatus(
         const before = await getRentalForUpdateRepository(rentalId, client);
         if (!before) return { ok: false, reason: 'RENTAL_NOT_FOUND' } as const;
 
+        const early = (status === 'active' || status === 'completed') && before.start_date > todayInMoscow();
+        const cancelActive = status === 'cancelled' && before.status_code === 'active';
+        const demoOverride = early || cancelActive;
+        if (demoOverride && !(ctx.actor_role === 'admin' && process.env.RENTAL_DEMO_MODE === 'true'
+            && process.env.NODE_ENV !== 'production')) {
+            return { ok: false, reason: 'INVALID_RENTAL_STATUS' } as const;
+        }
+
         const rental = await updateRentalStatusRepository(rentalId, expected, status, client);
         if (!rental) return { ok: false, reason: 'INVALID_RENTAL_STATUS' } as const;
         record({ action, entity_id: rentalId,
-            old_values: { status: before.status_code }, new_values: { status } });
+            old_values: { status: before.status_code }, new_values: { status },
+            ...(demoOverride ? { metadata: { demo_override: true } } : {}) });
         return { ok: true, rental } as const;
     });
 }
@@ -347,7 +359,8 @@ async function updateRentalService(
             return { ok: false, reason: 'DURATION_CHANGE_NOT_ALLOWED' } as const;
         }
 
-        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+        const today = todayInMoscow();
+        if (status === 'completed' && endDate > today) return denied;
         if (managerRestrictions && (rental.end_date < today || endDate < today)) {
             return denied;
         }
@@ -358,9 +371,13 @@ async function updateRentalService(
         }
 
         if (carId !== rental.car_id || startDate !== rental.start_date) {
-            // Для исправления истории текущий статус автомобиля не имеет значения.
-            if (status !== 'completed') {
-                const cars = await getCarsForRentalEdit(rental.car_id, carId, client);
+            // Сериализуем и исправления истории одной машины, даже если она уже выведена из парка.
+            const cars = await getCarsForRentalEdit(rental.car_id, carId, client);
+            if (status === 'completed') {
+                if (await hasCompletedOverlap(client, carId, rentalId, startDate, endDate)) {
+                    return { ok: false, reason: 'DATES_UNAVAILABLE' } as const;
+                }
+            } else {
                 const car = cars.find(row => row.car_id === carId);
                 if (!car || car.deleted_at !== null) {
                     return { ok: false, reason: 'CAR_NOT_FOUND' } as const;

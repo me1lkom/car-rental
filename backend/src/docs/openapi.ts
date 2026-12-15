@@ -242,6 +242,9 @@ export const openapiDocument = {
             }),
             User: objectOf({
                 user_id: positiveId, role: str,
+                favorite_cars: arrayOf(objectOf({
+                    car_id: positiveId, license_plate: str, brand: str, model: str, year: int
+                })),
                 name: str, surname: str,
                 email: { type: 'string', format: 'email' },
                 phone: str,
@@ -536,7 +539,8 @@ export const openapiDocument = {
             patch: endpoint({
                 body: reasonBody,
                 tag: 'Users', summary: 'Заблокировать пользователя (admin)', security: 'cookieAuth',
-                parameters: [idParameter], response: schemaRef('User'), errors: [400, 401, 403, 404]
+                description: 'Последнего действующего администратора заблокировать нельзя (409).',
+                parameters: [idParameter], response: schemaRef('User'), errors: [400, 401, 403, 404, 409]
             })
         },
         '/users/{id}/unblock': {
@@ -698,14 +702,14 @@ export const openapiDocument = {
         '/rentals/{id}/activate': {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Выдать автомобиль (manager/admin)', security: 'cookieAuth',
-                description: 'confirmed → active', parameters: [idParameter],
+                description: 'confirmed → active. С даты начала по Москве. Исключение для admin в деморежиме.', parameters: [idParameter],
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })
         },
         '/rentals/{id}/complete': {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Завершить аренду (manager/admin)', security: 'cookieAuth',
-                description: 'active → completed', parameters: [idParameter],
+                description: 'active → completed. С даты начала по Москве, в том числе досрочно. Исключение для admin в деморежиме.', parameters: [idParameter],
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })
         },
@@ -713,7 +717,7 @@ export const openapiDocument = {
             patch: endpoint({
                 body: reasonBody,
                 tag: 'Rentals', summary: 'Отменить аренду (manager/admin)', security: 'cookieAuth',
-                description: 'pending_payment/pending/confirmed/active → cancelled',
+                description: 'pending_payment/pending/confirmed → cancelled. Из active только admin в деморежиме.',
                 parameters: [idParameter], response: schemaRef('RentalStatusResult'),
                 errors: [400, 401, 403, 404, 409]
             })
@@ -722,7 +726,7 @@ export const openapiDocument = {
             patch: endpoint({
                 tag: 'Rentals', summary: 'Редактировать аренду (admin)', security: 'cookieAuth',
                 description: 'pending и confirmed — перенос дат и замена автомобиля любого тарифа. ' +
-                    'active — только замена автомобиля. completed — только исправление дат до создания отзыва. Остальные статусы закрыты.',
+                    'active — только замена автомобиля. completed — только до создания отзыва, без будущих дат и пересечений истории. Остальные статусы закрыты.',
                 parameters: [idParameter], body: schemaRef('RentalUpdate'),
                 response: schemaRef('RentalStatusResult'), errors: [400, 401, 403, 404, 409]
             })

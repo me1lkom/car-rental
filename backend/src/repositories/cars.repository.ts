@@ -319,55 +319,32 @@ export async function findCarUnavailablePeriods(carId: number) {
     return result.rows;
 }
 
-export async function findFavoriteCar(user_id: number, car_id: number) {
-    const query = `
-        SELECT 
-            user_id, 
-            car_id
-        FROM favorite
-        WHERE user_id = $1 AND car_id = $2
-    `
-
-    const result = await pool.query(query, [user_id, car_id])
-
-    return result.rows[0];
+export async function lockFavoriteOwner(userId: number, client: PoolClient) {
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR NO KEY UPDATE', [userId]);
 }
 
-export async function addFavoriteCar(user_id: number, car_id: number) {
-    const query = `
-        INSERT INTO favorite (user_id, car_id)
-        VALUES ($1, $2)
-        RETURNING *
-    `
-
-    const result = await pool.query(query, [user_id, car_id])
-
-    return result.rows[0];
+export async function addFavoriteCar(userId: number, carId: number, client: PoolClient) {
+    await client.query('INSERT INTO favorite (user_id, car_id) VALUES ($1, $2)', [userId, carId]);
 }
 
-export async function deleteFavoriteCar(user_id: number, car_id: number) {
-    const query = `
-        DELETE FROM favorite
-        WHERE user_id = $1 AND car_id = $2
-    `
-
-    const result = await pool.query(query, [user_id, car_id]);
-
+export async function deleteFavoriteCar(userId: number, carId: number, client: PoolClient) {
+    const result = await client.query(
+        'DELETE FROM favorite WHERE user_id = $1 AND car_id = $2', [userId, carId]
+    );
     return result.rowCount;
 }
 
-export async function getFavoriteCars(user_id: number) {
-    const query = `
-        SELECT 
-            user_id, 
-            car_id
-        FROM favorite
-        WHERE user_id = $1
-    `
+export async function clearCarFavorites(carId: number, client: PoolClient) {
+    await client.query('DELETE FROM favorite WHERE car_id = $1', [carId]);
+}
 
-    const result = await pool.query(query, [user_id]);
-
-    return result.rows;
+export async function countFavorites(userId: number, client: PoolClient) {
+    const { rows } = await client.query(`
+        SELECT count(*)::int AS total FROM favorite f
+        JOIN cars c USING (car_id)
+        WHERE f.user_id = $1 AND c.deleted_at IS NULL
+    `, [userId]);
+    return rows[0].total;
 }
 
 export async function lockCar(id: number, client: PoolClient) {
