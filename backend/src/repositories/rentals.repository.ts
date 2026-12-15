@@ -524,20 +524,16 @@ export async function getRentalForUpdate(
     rentalId: number,
     client: PoolClient
 ) {
+    // После ожидания блокировки статус мог измениться. Соединяем справочник
+    // с уже заблокированной версией аренды, чтобы не потерять строку при JOIN.
     const query = `
-        SELECT
-            r.rental_id,
-            r.user_id,
-            r.car_id,
-            r.start_date::text,
-            r.end_date::text,
-            r.total_price,
-            rs.code AS status_code
-        FROM rentals AS r
-        JOIN rental_statuses AS rs
-            ON r.status_id = rs.status_id
-        WHERE r.rental_id = $1
-        FOR UPDATE OF r;
+        WITH locked AS (
+            SELECT rental_id, user_id, car_id, start_date, end_date, total_price, status_id
+            FROM rentals WHERE rental_id = $1 FOR UPDATE
+        )
+        SELECT r.rental_id, r.user_id, r.car_id, r.start_date::text, r.end_date::text,
+               r.total_price, rs.code AS status_code
+        FROM locked r JOIN rental_statuses rs ON rs.status_id = r.status_id
     `;
 
     const result = await client.query(query, [rentalId]);

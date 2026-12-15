@@ -28,24 +28,22 @@ export async function createPayment(data: CreatePaymentData) {
         data.idempotency_key
     );
 
+    return paymentDetails(payment);
+}
+
+function paymentDetails(payment: Awaited<ReturnType<typeof createYooKassaPayment>>) {
     return {
-        payment_id: data.payment_id,
+        payment_id: Number(payment.metadata.payment_id),
+        rental_id: Number(payment.metadata.rental_id),
+        amount: payment.amount.value,
+        currency: payment.amount.currency,
         external_payment_id: payment.id,
         status: payment.status,
         confirmation_url: payment.confirmation?.confirmation_url ?? null
-    }
-
+    };
 }
 
 export async function checkPaymentStatus(id: string) {
-    const result = await checkPaymentStatusYooKassa(id);
-
-    if (!result) {
-        return null
-    }
-
-    return {
-        external_payment_id: result.id,
-        status: result.status
-    }
+    const payment = await checkPaymentStatusYooKassa(id);
+    return payment ? paymentDetails(payment) : null;
 }

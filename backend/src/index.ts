@@ -1,3 +1,4 @@
+import { reconcilePayments } from './services/payment.service.js';
 import reviewsRouter from './routes/reviews.routes.js';
 import { randomUUID } from 'node:crypto';
 import auditRouter from './routes/audit.routes.js';
@@ -42,7 +43,7 @@ function httpFields(req: IncomingMessage, res: ServerResponse) {
     };
 }
 
-app.use(pinoHttp({
+const httpLogger = pinoHttp({
     genReqId(req, res) {
         const upstream = req.headers['x-request-id'];
         const id = req.url === '/internal/payments/status' && typeof upstream === 'string'
@@ -70,7 +71,8 @@ app.use(pinoHttp({
             };
         }
     }
-}));
+});
+app.use(httpLogger);
 app.use(express.json());
 app.use(cookieParser());
 
@@ -110,3 +112,15 @@ app.use(errorHandler);
 app.listen(3000, () => {
     console.log('Server started on http://localhost:3000');
 });
+
+async function checkPayments() {
+    try {
+        await reconcilePayments(httpLogger.logger);
+    } catch {
+        httpLogger.logger.error({ event: 'payment.reconciliation_unavailable' });
+    } finally {
+        setTimeout(checkPayments, 60000).unref();
+    }
+}
+
+setTimeout(checkPayments, 60000).unref();

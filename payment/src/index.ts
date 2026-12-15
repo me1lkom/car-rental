@@ -18,7 +18,7 @@ function mount(prefix: string, router: express.Router) {
 
 app.use((req, res, next) => {
     const upstream = z.uuidv4().safeParse(req.get('X-Request-Id'));
-    const requestId = req.path === '/payments' && upstream.success ? upstream.data : randomUUID();
+    const requestId = req.path.startsWith('/payments') && upstream.success ? upstream.data : randomUUID();
     res.locals.requestId = requestId;
     res.setHeader('X-Request-Id', requestId);
     const started = Date.now();
