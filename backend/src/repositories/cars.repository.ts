@@ -3,6 +3,15 @@ import pool from '../db/database.js';
 import type { NewCar, UpdateCar, CarsFilter } from '../schemas/cars.schema.js';
 
 
+const publishedRatings = `
+    LEFT JOIN (
+        SELECT r.car_id, round(avg(v.rating), 1)::float8 AS average_rating, count(*)::int AS reviews_count
+        FROM reviews v JOIN rentals r USING (rental_id)
+        WHERE v.status = 'published'
+        GROUP BY r.car_id
+    ) ratings ON ratings.car_id = c.car_id
+`;
+
 export async function findCars(filters: CarsFilter) {
     const conditions: string[] = [];
     const values: (string | number)[] = [];
@@ -101,13 +110,14 @@ export async function findCars(filters: CarsFilter) {
 
     const query = `
         SELECT
-            c.*,
+            c.*, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
             bt.name AS body_type_name,
             dt.name AS drive_type_name,
             rc.name AS rental_class_name,
             t.name AS transmission_name,
             ft.name AS fuel_type_name
         FROM cars AS c
+        ${publishedRatings}
         LEFT JOIN body_types AS bt
             ON c.body_type_id = bt.body_type_id
         LEFT JOIN drive_types AS dt
@@ -183,13 +193,14 @@ export async function createCar(car: NewCar, client: PoolClient) {
 export async function findCarsById(id: number, includeDeleted = false) {
     const query = `
         SELECT 
-            c.*,
+            c.*, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
             bt.name AS body_type_name,
             dt.name AS drive_type_name,
             rc.name AS rental_class_name,
             t.name AS transmission_name,
             ft.name AS fuel_type_name
         FROM cars AS c
+        ${publishedRatings}
         LEFT JOIN body_types AS bt
             ON c.body_type_id = bt.body_type_id
         LEFT JOIN drive_types AS dt

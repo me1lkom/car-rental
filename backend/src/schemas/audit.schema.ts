@@ -12,7 +12,7 @@ export const auditFilter = pagination.extend({
     actor_role: z.enum(['client','manager','admin']).optional(),
     actor_type: z.enum(['user','service','system']).optional(),
     entity_id: positive.optional(),
-    entity_type: z.enum(['car','extra','user','payment','rental']).optional(),
+    entity_type: z.enum(['car','extra','user','payment','rental','review']).optional(),
     action: z.string().max(100).optional(),
     request_id: z.uuid().optional(),
     date_from: date.optional(),

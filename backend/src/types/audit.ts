@@ -15,7 +15,12 @@ export const rentalActions = [
     'rental.payment_started', 'rental.paid'
 ] as const;
 
-export type AuditAction = typeof rentalActions[number]
+export const reviewActions = [
+    'review.created', 'review.resubmitted', 'review.published',
+    'review.rejected', 'review.hidden', 'review.restored'
+] as const;
+
+export type AuditAction = typeof rentalActions[number] | typeof reviewActions[number]
     | 'payment.created' | 'payment.pending' | 'payment.succeeded' | 'payment.canceled'
     | 'car.created' | 'car.updated' | 'car.price_changed' | 'car.status_changed'
     | 'car.deleted' | 'car.restored'

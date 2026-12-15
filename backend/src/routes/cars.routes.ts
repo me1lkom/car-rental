@@ -1,3 +1,4 @@
+import { published } from '../controllers/reviews.controller.js';
 import { Router } from 'express';
 import {
     getCars,
@@ -31,6 +32,7 @@ router.get('/admin', checkAuth, checkRole('admin'), getAdminCars)
 
 router.get('/:id/admin', checkAuth, checkRole('admin'), getAdminCarById)
 
+router.get('/:id/reviews', published);
 router.get('/:id', getCarById);
 
 router.patch('/:id', checkAuth, checkRole('manager', 'admin'), updateCar);
