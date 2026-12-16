@@ -1,10 +1,11 @@
-import { useState } from "react"
+import { Rating } from "../reviews"
+import { useFavorites } from "../hooks/useFavorites"
 import { Link } from "react-router-dom"
 import { carImage, carName, formatPrice } from "../api"
-import { isFavorite, toggleFavorite } from "../saved"
 
-export function CarCard({ car }) {
-  const [liked, setLiked] = useState(() => isFavorite(car.car_id))
+export function CarCard({ car, dates }) {
+  const { items, pending, toggle, loading } = useFavorites()
+  const liked = items.some((item) => item.car_id === car.car_id)
 
   return (
     <article className="card">
@@ -14,17 +15,20 @@ export function CarCard({ car }) {
           type="button"
           className={liked ? "fav on" : "fav"}
           aria-label={liked ? "Убрать из избранного" : "В избранное"}
-          onClick={() => setLiked(toggleFavorite(car))}
+          aria-pressed={liked}
+          disabled={loading || pending.includes(car.car_id)}
+          onClick={() => toggle(car)}
         >
           <Heart on={liked} />
         </button>
       </div>
       <div className="card-body">
         <h3>{carName(car)}</h3>
+        <Rating car={car} />
         <p className="spec">{car.year} · {car.body_type_name || "кузов"} · {car.seats ? car.seats + " мест" : "места"}</p>
         <div className="card-foot">
           <b>{formatPrice(car.price_per_day)} / сутки</b>
-          <Link className="btn" to={"/cars/" + car.car_id}>Подробнее</Link>
+          <Link className="btn" to={"/cars/" + car.car_id} state={dates}>Подробнее</Link>
         </div>
       </div>
     </article>

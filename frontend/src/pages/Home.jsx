@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
 import { DateFields } from "../components/DateFields"
-import { api, formatDate } from "../api"
+import { api, daysBetween } from "../api"
 
 const sortOptions = [
   ["default", "По умолчанию"],
@@ -11,13 +11,6 @@ const sortOptions = [
   ["year-desc", "По году (сначала новее)"],
   ["year-asc", "По году (сначала старше)"],
 ]
-
-function daysBetween(start, end) {
-  if (!start || !end) return 0
-  const [ys, ms, ds] = start.split("-").map(Number)
-  const [ye, me, de] = end.split("-").map(Number)
-  return Math.round((Date.UTC(ye, me - 1, de) - Date.UTC(ys, ms - 1, ds)) / 86400000)
-}
 
 function dayLabel(count) {
   const last = count % 10
@@ -85,16 +78,20 @@ export function Home() {
     Object.entries(filter).forEach(([key, value]) => {
       if (value) query.set(key, value)
     })
+    let active = true
     api(query.toString() ? "/cars?" + query : "/cars")
       .then((data) => {
+        if (!active) return
         setCars(data?.items || [])
         setLoading(false)
       })
       .catch(() => {
+        if (!active) return
         setError("Каталог временно недоступен. Проверьте, что сервер запущен.")
         setCars([])
         setLoading(false)
       })
+    return () => { active = false }
   }, [filter])
 
   function change(event) {
@@ -108,8 +105,8 @@ export function Home() {
     return (a.price_per_day || 0) - (b.price_per_day || 0)
   })
 
-  const filtersOn = filter.body_type_id || filter.brand || filter.rental_class_id
-  const days = daysBetween(dates.start, dates.end)
+  const filtersOn = filter.body_type_id || filter.brand || filter.rental_class_id || filter.date_from
+  const days = dates.start && dates.end ? daysBetween(dates.start, dates.end) : 0
 
   return (
     <>
@@ -126,6 +123,7 @@ export function Home() {
             className="hero-bar"
             onSubmit={(event) => {
               event.preventDefault()
+              setFilter((old) => ({ ...old, date_from: days > 0 ? dates.start : "", date_to: days > 0 ? dates.end : "" }))
               document.getElementById("fleet")?.scrollIntoView({ behavior: "smooth" })
             }}
           >
@@ -134,7 +132,7 @@ export function Home() {
               <b>Москва</b>
             </div>
             <DateFields start={dates.start} end={dates.end} onChange={setDates} />
-            {days >= 2 && <div className="hero-days">{days} {dayLabel(days)}</div>}
+            {days > 0 && <div className="hero-days">{days} {dayLabel(days)}</div>}
             <button className="btn" type="submit">Показать авто</button>
           </form>
         </section>
@@ -215,7 +213,10 @@ export function Home() {
               type="button"
               className="btn"
               disabled={!filtersOn}
-              onClick={() => setFilter({ rental_class_id: "", body_type_id: "", brand: "" })}
+              onClick={() => {
+                setDates({ start: "", end: "" })
+                setFilter({ rental_class_id: "", body_type_id: "", brand: "" })
+              }}
             >
               Сбросить фильтры
             </button>
@@ -243,7 +244,7 @@ export function Home() {
               )}
               {!loading && !error && (
                 <section id="fleet" className="fleet">
-                  {sorted.map((car) => <CarCard key={car.car_id} car={car} />)}
+                  {sorted.map((car) => <CarCard key={car.car_id} car={car} dates={days > 0 ? dates : null} />)}
                 </section>
               )}
             </div>

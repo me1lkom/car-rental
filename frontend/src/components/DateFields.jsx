@@ -1,8 +1,13 @@
-export function DateFields({ startName = "start", endName = "end", start = "", end = "" }) {
+export function DateFields({ start, end, onChange }) {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Moscow" })
   return (
     <div className="two">
-      <label>Дата выдачи<input name={startName} type="date" defaultValue={start} /></label>
-      <label>Дата возврата<input name={endName} type="date" defaultValue={end} /></label>
+      <label>Дата выдачи<input type="date" min={today} value={start} onChange={(event) => {
+        const value = event.target.value
+        onChange({ start: value, end: end < value ? "" : end })
+      }} /></label>
+      <label>Дата возврата<input type="date" min={start || today} value={end}
+        onChange={(event) => onChange({ start, end: event.target.value })} /></label>
     </div>
   )
 }

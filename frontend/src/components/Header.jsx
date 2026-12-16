@@ -1,16 +1,9 @@
 import { Link } from "react-router-dom"
-import { useEffect, useState } from "react"
+import { useFavorites } from "../hooks/useFavorites"
 import { api, clearUser } from "../api"
-import { Contacts } from "../pages/Contacts"
 
 export function Header() {
-  const [user, setUser] = useState(null)
-
-  useEffect(() => {
-    api("/auth/me")
-      .then(setUser)
-      .catch(() => setUser(null))
-  }, [])
+  const { user } = useFavorites()
 
   async function logout() {
     try { await api("/auth/logout", "POST") } catch {}

@@ -1,11 +1,49 @@
-export const extras = [
-  { id: "seat", name: "Детское кресло", price: 500, text: "На каждое сутки аренды" },
-  { id: "nav", name: "Навигатор", price: 300, text: "На каждое сутки аренды" },
-  { id: "driver", name: "Второй водитель", price: 700, text: "На каждое сутки аренды" },
-  { id: "wifi", name: "Wi-Fi", price: 400, text: "Роутер в машине, за сутки" },
-]
+import { useEffect, useState } from "react"
+import { api } from "./api"
+import { inMoscow, deliveryTimes } from "./places"
 
-export function extraSum(ids, days) {
-  const perDay = extras.filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + item.price, 0)
-  return { perDay, total: perDay * Math.max(days, 0) }
+export function useExtras() {
+  const [extras, setExtras] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(false)
+    api("/extras")
+      .then((list) => {
+        if (!Array.isArray(list)) throw new Error()
+        if (active) setExtras(list)
+      })
+      .catch(() => { if (active) setError(true) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [attempt])
+
+  return { extras, loading, error, retry: () => setAttempt((n) => n + 1) }
+}
+
+export function extraCost(item, days) {
+  return item.price * (item.pricing_type === "per_day" ? days : 1)
+}
+
+export function rentalDetails(extras, picked, places, days) {
+  const selected = extras.filter((item) => picked.includes(item.extra_id))
+  const fields = { extras: selected.map((item) => item.extra_id) }
+  let error = selected.length !== picked.length ? "Проверьте выбранные услуги" : ""
+  for (const code of ["delivery", "return_delivery"]) {
+    if (!selected.some((item) => item.code === code)) continue
+    const point = places[code]
+    if (!point?.address?.trim() || point.address.length > 500 || !inMoscow(point) || !deliveryTimes.includes(point.time)) {
+      error = "Выберите место и время " + (code === "delivery" ? "получения" : "возврата")
+      continue
+    }
+    const prefix = code === "delivery" ? "delivery" : "return"
+    fields[prefix + "_address"] = point.address
+    fields[prefix + "_time"] = point.time
+  }
+  const total = selected.reduce((sum, item) => sum + extraCost(item, days), 0)
+  return { selected, total, fields, error }
 }

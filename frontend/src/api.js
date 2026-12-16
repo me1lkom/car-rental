@@ -118,6 +118,12 @@ export function canManage(user) {
 }
 
 const ERROR_MAP = {
+  "Extra not found": "Услуга больше недоступна. Проверьте выбор",
+  "Payment service timeout": "Сервис оплаты не ответил вовремя. Повторите попытку",
+  "Payment requires manual review": "Для проверки оплаты свяжитесь с менеджером",
+  "Invalid payment response": "Не удалось получить ответ сервиса оплаты",
+  "Delivery address and time are required": "Укажите адрес и время получения",
+  "Return address and time are required": "Укажите адрес и время возврата",
   "Selected start date before now": "Дата начала не может быть в прошлом",
   "Selected dates are unavailable": "Эти даты уже заняты",
   "Car unavailable": "Машина сейчас недоступна",

@@ -71,27 +71,6 @@ export function saveDocument(key, value) {
   write("vela-documents", { ...getDocuments(), [key]: value })
 }
 
-export function getFavorites() {
-  return read("vela-favorites")
-}
-
-export function isFavorite(id) {
-  return getFavorites().some((car) => String(car.car_id) === String(id))
-}
-
-export function toggleFavorite(car) {
-  const list = getFavorites()
-  const exists = list.some((item) => String(item.car_id) === String(car.car_id))
-  write("vela-favorites", exists
-    ? list.filter((item) => String(item.car_id) !== String(car.car_id))
-    : [snapshot(car), ...list])
-  return !exists
-}
-
-export function removeFavorite(id) {
-  write("vela-favorites", getFavorites().filter((car) => String(car.car_id) !== String(id)))
-}
-
 export function getHistory() {
   return read("vela-history")
 }

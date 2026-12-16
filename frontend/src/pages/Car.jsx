@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { lazy, Suspense, useEffect, useState } from "react"
+import { Link, useLocation, useParams } from "react-router-dom"
 import DatePicker from "react-datepicker"
 import { ru } from "date-fns/locale"
 import "react-datepicker/dist/react-datepicker.css"
-import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
-import { api, carImage, carName, formatDate, formatPrice } from "../api"
-import { isFavorite, rememberCar, toggleFavorite } from "../saved"
-import { extraSum, extras } from "../extras"
-import { addReview, averageRating, getCarReviews } from "../reviews"
-import { deliveryPrice, deliveryTimes, findAddress, inMoscow, office, osmMap } from "../places"
+import { api, carImage, carName, daysBetween, formatDate, formatPrice } from "../api"
+import { rememberCar } from "../saved"
+import { extraCost, rentalDetails, useExtras } from "../extras"
+import { CarReviews, Rating } from "../reviews"
+import { office } from "../places"
+import { useFavorites } from "../hooks/useFavorites"
+
+const PlacePicker = lazy(() => import("../components/PlacePicker"))
+const titles = { delivery: "Получение автомобиля", return_delivery: "Возврат автомобиля" }
 
 function toISO(date) {
   if (!date) return ""
@@ -21,24 +24,29 @@ function toISO(date) {
 
 export function Car() {
   const { id } = useParams()
+  return <CarDetails key={id} id={id} />
+}
+
+function CarDetails({ id }) {
+  const { state } = useLocation()
+  const draft = state || {}
+  const { items, pending, toggle, loading: fetching } = useFavorites()
+  const { extras, loading: loadingExtras, error: extrasError, retry } = useExtras()
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Moscow" })
   const [car, setCar] = useState(null)
   const [periods, setPeriods] = useState([])
   const [similar, setSimilar] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [startDate, setStartDate] = useState(null)
-  const [endDate, setEndDate] = useState(null)
+  const [startDate, setStartDate] = useState(() => draft.start ? new Date(draft.start + "T00:00:00") : null)
+  const [endDate, setEndDate] = useState(() => draft.end ? new Date(draft.end + "T00:00:00") : null)
   const [photoIndex, setPhotoIndex] = useState(0)
-  const [favorite, setFavorite] = useState(false)
-  const [picked, setPicked] = useState([])
-  const [reviews, setReviews] = useState([])
-  const [score, setScore] = useState(5)
-  const [reviewText, setReviewText] = useState("")
-  const [delivery, setDelivery] = useState(false)
-  const [place, setPlace] = useState("")
-  const [drop, setDrop] = useState(null)
-  const [addressError, setAddressError] = useState("")
-  const [time, setTime] = useState("10:00")
+  const favorite = items.some((item) => String(item.car_id) === id)
+  const [picked, setPicked] = useState(draft.picked || [])
+  const [places, setPlaces] = useState(draft.places || {})
+  const [picker, setPicker] = useState("")
+  const [availabilityError, setAvailabilityError] = useState(false)
+  const [checking, setChecking] = useState(true)
 
   useEffect(() => {
     setLoading(true)
@@ -47,8 +55,6 @@ export function Car() {
       .then((data) => {
         setCar(data)
         rememberCar(data)
-        setFavorite(isFavorite(data.car_id))
-        setReviews(getCarReviews(data.car_id))
         setLoading(false)
         api("/cars").then((list) => {
           const items = list?.items || list || []
@@ -63,9 +69,13 @@ export function Car() {
         setError(err.status === 404 ? "Машина не найдена" : "Не удалось загрузить машину")
         setLoading(false)
       })
+  }, [id])
+
+  useEffect(() => {
     api("/cars/" + id + "/availability")
       .then((data) => setPeriods(data.unavailable_periods || []))
-      .catch(() => setPeriods([]))
+      .catch(() => setAvailabilityError(true))
+      .finally(() => setChecking(false))
   }, [id])
 
   if (loading) return <><Header /><main className="page"><article className="panel"><p>Загрузка…</p></article></main></>
@@ -83,15 +93,13 @@ export function Car() {
 
   const photos = [carImage(car), "/photos/interior.jpg", "/photos/eclass-2.jpg"]
     .filter((photo, index, list) => photo && list.indexOf(photo) === index)
-  const days = startDate && endDate ? Math.max(0, Math.round((endDate - startDate) / 86400000)) : 0
   const start = toISO(startDate)
   const end = toISO(endDate)
-  const busy = days > 0 && periods.some((period) => start < period.end_date && end > period.start_date)
-  const bring = delivery ? deliveryPrice : 0
-  const canBring = !delivery || Boolean(drop)
-  const ready = days > 0 && !busy && canBring
-  const rent = (car.price_per_day || 0) * Math.max(days, 0)
-  const services = extraSum(picked, Math.max(days, 0))
+  const days = start && end ? daysBetween(start, end) : 0
+  const busy = days > 0 && periods.some((period) => start <= period.end_date && end >= period.start_date)
+  const services = rentalDetails(extras, picked, places, days)
+  const ready = days > 0 && start >= today && !busy && !checking && !availabilityError && !services.error && car.status === "available"
+  const rent = car.price_per_day * days
   const blocked = periods.map((period) => ({
     start: new Date(period.start_date + "T00:00:00"),
     end: new Date(period.end_date + "T00:00:00"),
@@ -114,71 +122,26 @@ export function Car() {
     car.fuel_type_name,
     car.seats && car.seats + " мест",
   ].filter(Boolean).join(", ")
-  const user = JSON.parse(localStorage.getItem("vela-user") || "null")
-  const rating = averageRating(reviews)
-  const mapPoint = delivery && drop ? drop : office
 
-  function toggleExtra(extraId) {
-    setPicked((list) => list.includes(extraId) ? list.filter((item) => item !== extraId) : [...list, extraId])
-  }
-
-  function changePlace(event) {
-    setPlace(event.target.value)
-    setDrop(null)
-    setAddressError("")
-  }
-
-  async function showPlace() {
-    const query = place.trim()
-    if (query.length < 8 || !/\d/.test(query)) {
-      setDrop(null)
-      setAddressError("Напишите улицу и номер дома")
-      return
-    }
-    try {
-      const found = await findAddress(query + ", Москва")
-      if (!inMoscow(found)) {
-        setDrop(null)
-        setAddressError("Адрес должен быть в Москве")
-        return
-      }
-      setAddressError("")
-      setDrop(found)
-    } catch {
-      setDrop(null)
-      setAddressError("Такой адрес не найден")
+  function toggleExtra(item) {
+    const selected = picked.includes(item.extra_id)
+    setPicked(selected ? picked.filter((id) => id !== item.extra_id) : [...picked, item.extra_id])
+    if (titles[item.code]) {
+      if (selected) setPlaces({ ...places, [item.code]: null })
+      else setPicker(item.code)
     }
   }
 
-  function sendReview(event) {
-    event.preventDefault()
-    if (reviewText.trim().length < 5) {
-      toast.error("Напишите пару слов")
-      return
+  function closePicker() {
+    if (!places[picker]) {
+      const item = extras.find((extra) => extra.code === picker)
+      setPicked((list) => list.filter((id) => id !== item.extra_id))
     }
-    addReview({
-      carId: car.car_id,
-      name: user?.name || "Гость",
-      rating: score,
-      text: reviewText.trim(),
-      date: new Date().toISOString().slice(0, 10),
-    })
-    setReviews(getCarReviews(car.car_id))
-    setReviewText("")
-    toast.success("Отзыв добавлен")
+    setPicker("")
   }
 
-  const query = new URLSearchParams()
-  if (ready) {
-    query.set("start", start)
-    query.set("end", end)
-  }
+  const query = new URLSearchParams({ start, end })
   if (picked.length) query.set("extras", picked.join(","))
-  if (delivery && ready) {
-    query.set("delivery", "1")
-    query.set("place", drop.name)
-    query.set("time", time)
-  }
 
   return (
     <>
@@ -205,46 +168,20 @@ export function Car() {
               <div>
                 <h1>{carName(car)}</h1>
                 <p className="spec">{car.year} · {car.license_plate}</p>
-                <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · {reviews.length} отзыва</p>
+                <Rating car={car} />
               </div>
-              <button type="button" className={favorite ? "fav-inline on" : "fav-inline"} onClick={() => setFavorite(toggleFavorite(car))}>
+              <button type="button" className={favorite ? "fav-inline on" : "fav-inline"} aria-pressed={favorite} disabled={fetching || pending.includes(car.car_id)} onClick={() => toggle(car)}>
                 {favorite ? "В избранном" : "В избранное"}
               </button>
             </div>
             <p className="lead">{car.description || "Конкретный автомобиль, не класс на выбор."}</p>
             <p className="includes">{about}.</p>
 
-            <div className="car-map">
-              <iframe key={mapPoint.lat + "-" + mapPoint.lon} title="Карта выдачи" src={osmMap(mapPoint)} loading="lazy" />
-              <p>
-                {delivery && drop
-                  ? "Привезти к " + time + ": " + drop.name
-                  : "Забрать у офиса: " + office.address}
-                {" "}
-                <Link to="/contacts">Контакты</Link>
-              </p>
-            </div>
+            <p className="spec">{office.address} · <Link to="/contacts">Офис на карте</Link></p>
           </div>
 
           <aside className="book-card">
             <p className="book-price">{formatPrice(car.price_per_day)} <span>/ сутки</span></p>
-            <div className="where">
-              <button type="button" className={!delivery ? "on" : ""} onClick={() => setDelivery(false)}>Забрать у офиса</button>
-              <button type="button" className={delivery ? "on" : ""} onClick={() => setDelivery(true)}>Привезти ко мне</button>
-            </div>
-            {delivery ? (
-              <div className="bring">
-                <input className={addressError ? "bad" : ""} value={place} onChange={changePlace} placeholder="Улица и дом, например проспект Вернадского, 78" />
-                {addressError && <p className="field-error">{addressError}</p>}
-                {drop && <p className="field-ok">Нашли: {drop.name}</p>}
-                <select value={time} onChange={(event) => setTime(event.target.value)}>
-                  {deliveryTimes.map((item) => <option key={item}>{item}</option>)}
-                </select>
-                <button type="button" className="btn btn-ghost" onClick={showPlace}>Проверить адрес</button>
-              </div>
-            ) : (
-              <p className="spec">{office.address}. {office.hours}</p>
-            )}
             <div className="calendar-wrap">
               <DatePicker
                 selected={startDate}
@@ -259,41 +196,72 @@ export function Car() {
                 inline
                 locale={ru}
                 calendarStartDay={1}
-                minDate={new Date()}
+                minDate={new Date(today + "T00:00:00")}
                 excludeDateIntervals={blocked}
               />
             </div>
             {days > 0 && !busy && <p className="book-span">{formatDate(start)} — {formatDate(end)}, {days} дн.</p>}
             {busy && <p className="error">В выбранный срок машина уже занята</p>}
 
+            {availabilityError && <p className="error">Не удалось проверить даты. Обновите страницу.</p>}
+            {car.status !== "available" && <p className="error">Машина сейчас недоступна</p>}
             <div className="book-extras">
-              {extras.map((item) => (
-                <button type="button" key={item.id} className={picked.includes(item.id) ? "extra on" : "extra"} onClick={() => toggleExtra(item.id)}>
-                  <span>
-                    <b>{item.name}</b>
-                    <small>+{formatPrice(item.price)} / сутки</small>
-                  </span>
-                  <i />
-                </button>
-              ))}
+              <h3>Дополнительные услуги</h3>
+              <p className="spec">По умолчанию получение и возврат в офисе.</p>
+              {!loadingExtras && !extrasError && !extras.length && <p className="spec">Сейчас нет доступных услуг.</p>}
+              {loadingExtras && <p>Загружаем услуги…</p>}
+              {extrasError && <button className="btn btn-ghost" onClick={retry}>Загрузить услуги ещё раз</button>}
+              {extras.map((item) => {
+                const on = picked.includes(item.extra_id)
+                const point = places[item.code]
+                return (
+                  <div key={item.extra_id}>
+                    <button type="button" className={on ? "extra on" : "extra"} aria-pressed={on} onClick={() => toggleExtra(item)}>
+                      <span>
+                        <b>{item.name}</b>
+                        <small>+{formatPrice(item.price)} {item.pricing_type === "per_day" ? "/ сутки" : "разово"}</small>
+                      </span>
+                      <i />
+                    </button>
+                    {on && titles[item.code] && (
+                      <button className="place-edit" onClick={() => setPicker(item.code)}>
+                        {point ? point.name + " · " + point.time + " · Изменить" : "Выбрать адрес и время"}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
             </div>
+            {picker && (
+              <Suspense fallback={<p>Загружаем карту…</p>}>
+                <PlacePicker title={titles[picker]} value={places[picker]} onClose={closePicker}
+                  onSave={(point) => {
+                    setPlaces({ ...places, [picker]: point })
+                    setPicker("")
+                  }} />
+              </Suspense>
+            )}
 
             <div className="breakdown">
-              <div><span>Аренда{ready ? ", " + days + " дн." : ""}</span><span>{ready ? formatPrice(rent) : "—"}</span></div>
-              {extras.filter((item) => picked.includes(item.id)).map((item) => (
-                <div key={item.id}><span>{item.name}</span><span>{ready ? formatPrice(item.price * days) : "—"}</span></div>
+              <div><span>Аренда{days > 0 ? ", " + days + " дн." : ""}</span><span>{days ? formatPrice(rent) : "—"}</span></div>
+              {services.selected.map((item) => (
+                <div key={item.extra_id}><span>{item.name}</span><span>{days ? formatPrice(extraCost(item, days)) : "—"}</span></div>
               ))}
-              {delivery && <div><span>Доставка к {time}</span><span>{formatPrice(deliveryPrice)}</span></div>}
-              <div className="total-line"><span>Итого</span><b>{ready ? formatPrice(rent + services.total + bring) : "—"}</b></div>
+              <div className="total-line"><span>Итого</span><b>{days ? formatPrice(rent + services.total) : "—"}</b></div>
             </div>
-
-            <Link
-              className="btn full"
-              to={"/booking/" + car.car_id + (query.toString() ? "?" + query : "")}
-              style={{ pointerEvents: ready ? "auto" : "none", opacity: ready ? 1 : 0.5 }}
-            >
-              Оформить заявку
-            </Link>
+            {services.error && !loadingExtras && (
+              <div>
+                <p className="error">{services.error}</p>
+                {picked.length !== services.selected.length && (
+                  <button className="place-edit" onClick={() => setPicked(services.fields.extras)}>Убрать недоступные услуги</button>
+                )}
+              </div>
+            )}
+            {ready ? (
+              <Link className="btn full" to={"/booking/" + car.car_id + "?" + query} state={{ places }}>Оформить заявку</Link>
+            ) : (
+              <button className="btn full" disabled>Оформить заявку</button>
+            )}
           </aside>
         </section>
 
@@ -330,38 +298,7 @@ export function Car() {
           </div>
         </section>
 
-        <section className="reviews">
-          <div className="reviews-head">
-            <h2>Отзывы</h2>
-            <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)}</p>
-          </div>
-          <div className="review-list">
-            {reviews.map((item, index) => (
-              <article key={item.date + item.name + index} className="panel review">
-                <div>
-                  <b>{item.name}</b>
-                  <Stars value={item.rating} />
-                </div>
-                <p>{item.text}</p>
-                <span>{formatDate(item.date)}</span>
-              </article>
-            ))}
-          </div>
-          {user ? (
-            <form className="panel review-form" onSubmit={sendReview}>
-              <h3>Оставить отзыв</h3>
-              <div className="score-pick">
-                {[1, 2, 3, 4, 5].map((value) => (
-                  <button type="button" key={value} className={value <= score ? "on" : ""} onClick={() => setScore(value)}>★</button>
-                ))}
-              </div>
-              <textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} placeholder="Как прошла аренда" />
-              <button className="btn" type="submit">Отправить</button>
-            </form>
-          ) : (
-            <p><Link to="/login">Войдите</Link>, чтобы оставить отзыв</p>
-          )}
-        </section>
+        <CarReviews car={car} />
 
         {similar.length > 0 && (
           <section className="similar">
@@ -374,8 +311,4 @@ export function Car() {
       </main>
     </>
   )
-}
-
-function Stars({ value }) {
-  return <span className="stars">{"★★★★★".slice(0, value)}<span>{"★★★★★".slice(value)}</span></span>
 }
