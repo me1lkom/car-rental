@@ -1,7 +1,8 @@
+import { CarImage } from "./CarImage"
 import { Rating } from "../reviews"
 import { useFavorites } from "../hooks/useFavorites"
 import { Link } from "react-router-dom"
-import { carImage, carName, formatPrice } from "../api"
+import { carName, formatPrice } from "../api"
 
 export function CarCard({ car, dates }) {
   const { items, pending, toggle, loading } = useFavorites()
@@ -10,7 +11,7 @@ export function CarCard({ car, dates }) {
   return (
     <article className="card">
       <div className="photo">
-        <img src={carImage(car)} alt={carName(car)} />
+        <CarImage car={car} />
         <button
           type="button"
           className={liked ? "fav on" : "fav"}

@@ -12,6 +12,7 @@ const labels = {
   "rental.completed": "Аренда завершена", "rental.cancelled": "Аренда отменена", "rental.payment_started": "Начата оплата",
   "rental.paid": "Аренда оплачена", "payment.created": "Создан платёж", "payment.pending": "Ожидание платежа",
   "payment.succeeded": "Платёж прошёл", "payment.canceled": "Платёж отменён",
+  "car.photos_changed": "Изменены фотографии автомобиля",
   "car.created": "Добавлен автомобиль", "car.updated": "Изменены данные авто", "car.price_changed": "Изменён тариф авто",
   "car.status_changed": "Изменён статус авто", "car.deleted": "Автомобиль в архиве", "car.restored": "Автомобиль восстановлен",
   "extra.created": "Добавлена услуга", "extra.updated": "Изменена услуга", "extra.price_changed": "Изменена цена услуги",
@@ -21,7 +22,9 @@ const labels = {
   "review.created": "Добавлен отзыв", "review.resubmitted": "Отзыв отправлен повторно", "review.published": "Отзыв опубликован",
   "review.rejected": "Отзыв отклонён", "review.hidden": "Отзыв скрыт", "review.restored": "Отзыв восстановлен",
 }
+const operations = { add: "Добавление", remove: "Удаление", replace: "Замена", primary: "Выбор обложки", order: "Изменение порядка" }
 const names = {
+  photo_ids: "Порядок фото", primary_photo_id: "Обложка",
   car_id: "Автомобиль", start_date: "Начало", end_date: "Окончание", status: "Статус", total_price: "Итого", extras: "Услуги",
   price: "Стоимость", price_per_day: "За сутки", pricing_type: "Расчёт", code: "Код", name: "Имя / название", rating: "Оценка",
   license_plate: "Госномер", brand: "Марка", model: "Модель", year: "Год", body_type_id: "Кузов", drive_type_id: "Привод",
@@ -66,6 +69,7 @@ function Diff({ entry, admin }) {
         </div>
       ))}
     </div>}
+    {entry.action === "car.photos_changed" && <p>{operations[metadata?.operation]}{metadata?.photo_id && " · фото №" + metadata.photo_id}</p>}
     {metadata?.changed_fields && <p>Изменены поля · {metadata.changed_fields.map((key) => names[key] || key).join(", ")}</p>}
     {metadata?.demo_override && <p className="desk-warning">Демонстрационное действие</p>}
     {metadata?.reason_code && <p>{reasons[metadata.reason_code]}</p>}

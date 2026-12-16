@@ -5,6 +5,7 @@ import { ru } from "date-fns/locale"
 import "react-datepicker/dist/react-datepicker.css"
 import toast from "react-hot-toast"
 import { api, carName, formatDate, formatPrice } from "../../api"
+import { CarPhotos, PhotoPicker, photoForm } from "./CarPhotos"
 import { Rating } from "../../reviews"
 import { BackLink, CarPhoto, Dates, Dialog, Filters, Id, List, Pagination, Request, Select, Table, carStates, changes, formValues, states, useData, useList } from "./common"
 
@@ -32,6 +33,7 @@ function Characteristics({ attrs, values, edit }) {
 
 function CarForm({ car, attrs, close, reload }) {
   const navigate = useNavigate()
+  const [files, setFiles] = useState([])
   const [price, setPrice] = useState(car?.price_per_day)
   const values = car || { year: new Date().getFullYear(), seats: 5, doors: 4, status: "available" }
   async function save(form) {
@@ -45,7 +47,7 @@ function CarForm({ car, attrs, close, reload }) {
       await api("/cars/" + car.car_id, "PATCH", body)
       reload()
     } else {
-      const created = await api("/cars", "POST", data)
+      const created = await api("/cars", "POST", files.length ? photoForm(files, data) : data)
       navigate("/admin/cars/" + created.car_id)
     }
     toast.success("Автомобиль сохранён")
@@ -66,7 +68,8 @@ function CarForm({ car, attrs, close, reload }) {
               Изменить тариф с {formatPrice(car.price_per_day)} на {formatPrice(price)} за сутки для новых аренд
             </label>
           )}
-          <label>Ссылка на фотографию<input name="image_url" placeholder="https://… или /photos/…" maxLength={255} defaultValue={values.image_url || ""} /></label>
+          {!car && <PhotoPicker files={files} onChange={setFiles} />}
+          {!car?.photos?.length && <label>Резервная ссылка на фото<input name="image_url" placeholder="https://… или /photos/…" maxLength={255} defaultValue={values.image_url || ""} /></label>}
           <label>Описание<textarea name="description" maxLength={500} defaultValue={values.description || ""} /></label>
         </>
       )}</Request>
@@ -223,6 +226,7 @@ export function CarDetails({ admin }) {
         <Link className="desk-link" to={"/admin/reviews?car_id=" + id}>Отзывы</Link>
         {admin && <Link className="desk-link" to={"/admin/audit?entity_type=car&entity_id=" + id}>Журнал действий</Link>}
       </div>
+      <CarPhotos car={car} update={source.update} reload={source.reload} />
       {!car.deleted_at && <Calendar id={id} />}
       {modal === "edit" && <CarForm car={car} attrs={attrs} close={close} reload={source.reload} />}
       {modal === "archive" && <Archive car={car} close={close} reload={source.reload} />}

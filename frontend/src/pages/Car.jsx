@@ -1,3 +1,4 @@
+import { CarImage } from "../components/CarImage"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import DatePicker from "react-datepicker"
@@ -5,7 +6,7 @@ import { ru } from "date-fns/locale"
 import "react-datepicker/dist/react-datepicker.css"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
-import { api, carImage, carName, daysBetween, formatDate, formatPrice } from "../api"
+import { api, carName, daysBetween, formatDate, formatPrice } from "../api"
 import { rememberCar } from "../saved"
 import { extraCost, rentalDetails, useExtras } from "../extras"
 import { CarReviews, Rating } from "../reviews"
@@ -54,6 +55,7 @@ function CarDetails({ id }) {
     api("/cars/" + id)
       .then((data) => {
         setCar(data)
+        setPhotoIndex(Math.max(0, data.photos?.findIndex((photo) => photo.is_primary) ?? 0))
         rememberCar(data)
         setLoading(false)
         api("/cars").then((list) => {
@@ -91,8 +93,7 @@ function CarDetails({ id }) {
     </>
   )
 
-  const photos = [carImage(car), "/photos/interior.jpg", "/photos/eclass-2.jpg"]
-    .filter((photo, index, list) => photo && list.indexOf(photo) === index)
+  const photos = car.photos || []
   const start = toISO(startDate)
   const end = toISO(endDate)
   const days = start && end ? daysBetween(start, end) : 0
@@ -151,14 +152,14 @@ function CarDetails({ id }) {
         <section className="car-layout">
           <div>
             <div className="car-gallery">
-              <img src={photos[photoIndex] || photos[0]} alt={carName(car)} />
+              <CarImage car={car} src={photos[photoIndex]?.url} />
               {photos.length > 1 && (
                 <>
-                  <button type="button" className="gallery-arrow prev" onClick={() => setPhotoIndex((i) => (i - 1 + photos.length) % photos.length)}>‹</button>
-                  <button type="button" className="gallery-arrow next" onClick={() => setPhotoIndex((i) => (i + 1) % photos.length)}>›</button>
+                  <button type="button" aria-label="Предыдущее фото" className="gallery-arrow prev" onClick={() => setPhotoIndex((i) => (i - 1 + photos.length) % photos.length)}>‹</button>
+                  <button type="button" aria-label="Следующее фото" className="gallery-arrow next" onClick={() => setPhotoIndex((i) => (i + 1) % photos.length)}>›</button>
                   <div className="gallery-dots">
                     {photos.map((_, index) => (
-                      <button type="button" key={index} className={index === photoIndex ? "on" : ""} onClick={() => setPhotoIndex(index)} />
+                      <button type="button" key={photos[index].id} aria-label={"Фото " + (index + 1)} aria-pressed={index === photoIndex} className={index === photoIndex ? "on" : ""} onClick={() => setPhotoIndex(index)} />
                     ))}
                   </div>
                 </>

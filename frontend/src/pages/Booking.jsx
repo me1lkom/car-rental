@@ -1,8 +1,9 @@
+import { CarImage } from "../components/CarImage"
 import { useState } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
-import { api, carImage, carName, daysBetween, formatDate, formatPrice, translateError } from "../api"
+import { api, carName, daysBetween, formatDate, formatPrice, translateError } from "../api"
 import { useCar } from "../hooks/useCar"
 import { extraCost, rentalDetails, useExtras } from "../extras"
 import { office } from "../places"
@@ -95,7 +96,7 @@ export function Booking() {
             ) : (
               <section className="confirm">
                 <article className="panel">
-                  <img className="confirm-photo" src={carImage(car)} alt={carName(car)} />
+                  <CarImage className="confirm-photo" car={car} />
                   <h2>{carName(car)}</h2>
                   <p className="spec">{[car.year, car.license_plate, car.rental_class_name].filter(Boolean).join(" · ")}</p>
                   <p>{car.description || "Конкретный автомобиль, не класс на выбор."}</p>

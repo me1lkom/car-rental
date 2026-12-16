@@ -1,3 +1,4 @@
+import { CarImage } from "../components/CarImage"
 import { MyReviews, OrderReview } from "../components/OrderReview"
 import { payRental } from "../payment"
 import { useFavorites } from "../hooks/useFavorites"
@@ -6,7 +7,7 @@ import { Link, useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
-import { api, canManage, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
+import { api, canManage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
 import { clearHistory, getDocuments, getHistory, getProfile, saveDocument, saveProfile, shrinkImage } from "../saved"
 
 const menu = [
@@ -288,7 +289,7 @@ export function Account() {
                   <div className="saved-list">
                     {visibleOrders.map((order) => (
                       <article key={order.rental_id} className="saved-row">
-                        <img src={carImage(order.car)} alt={carName(order.car)} />
+                        <CarImage car={order.car} />
                         <div>
                           <p className="tag">VELA-{order.rental_id}</p>
                           <h3>{carName(order.car)}</h3>
@@ -387,7 +388,7 @@ function SavedCars({ items, onRemove, pending = [] }) {
     <div className="saved-list">
       {items.map((car) => (
         <article key={car.car_id} className="saved-row">
-          <img src={carImage(car)} alt={carName(car)} />
+          <CarImage car={car} />
           <div>
             <h3>{carName(car)}</h3>
             <p className="spec">{[car.year, car.body_type_name].filter(Boolean).join(" · ")}</p>

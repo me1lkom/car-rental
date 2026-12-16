@@ -59,6 +59,7 @@ export function errorText(error) {
   const translated = translateError(error.message)
   return messages[error.message] || (translated !== error.message && translated) || ({
     400: "Проверьте введённые данные.", 401: "Сессия истекла. Войдите снова.", 403: "Недостаточно прав.",
+    413: "Слишком большой объём загрузки. Выберите меньше файлов.",
     404: "Запись не найдена или недоступна.", 409: "Данные изменились или уже существуют. Проверьте запись.",
   })[error.status] || "Не удалось выполнить запрос. Попробуйте ещё раз."
 }
@@ -77,7 +78,11 @@ export function useData(path) {
     return () => { active = false }
   }, [path, attempt])
   const ready = path && result.path === path && attempt === result.attempt
-  return { data: ready ? result.data : null, error: ready ? result.error : null, reload: () => setAttempt((n) => n + 1) }
+  function update(fields) {
+    setResult((current) => current.path === path && current.attempt === attempt
+      ? { ...current, data: { ...current.data, ...fields } } : current)
+  }
+  return { update, data: ready ? result.data : null, error: ready ? result.error : null, reload: () => setAttempt((n) => n + 1) }
 }
 
 export function Request({ source, children }) {

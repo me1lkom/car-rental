@@ -131,3 +131,41 @@
   .desk-dialog { padding: 16px; }
   .desk .react-datepicker { max-width: 100%; overflow: auto; }
 }
+
+.desk-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  gap: 14px;
+}
+.desk-shot { position: relative; border-radius: 14px; background: #f7f6f3; overflow: hidden; }
+.desk-shot img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.desk-shot > span {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 5px 10px;
+  background: #50573b;
+  color: white;
+  font-size: 12px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+.desk-photo-controls { display: flex; padding: 4px; justify-content: space-between; }
+.desk-photo-controls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #50573b;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+}
+.desk-photo-controls svg { width: 18px; }
+.desk-photo-controls button:last-child { color: #8a3b32; }
+.desk-photo-controls button:enabled:hover { background: #e9e7df; }
+.desk-photo-controls button:disabled { opacity: .4; cursor: default; }
