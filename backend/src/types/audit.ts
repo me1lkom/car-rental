@@ -23,7 +23,7 @@ export const reviewActions = [
 export type AuditAction = typeof rentalActions[number] | typeof reviewActions[number]
     | 'payment.created' | 'payment.pending' | 'payment.succeeded' | 'payment.canceled'
     | 'car.created' | 'car.updated' | 'car.price_changed' | 'car.status_changed'
-    | 'car.deleted' | 'car.restored'
+    | 'car.photos_changed' | 'car.deleted' | 'car.restored'
     | 'extra.created' | 'extra.updated' | 'extra.price_changed' | 'extra.pricing_changed'
     | 'user.created' | 'user.registered' | 'user.updated' | 'user.contacts_changed'
     | 'user.password_changed' | 'user.blocked' | 'user.unblocked';

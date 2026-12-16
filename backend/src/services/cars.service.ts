@@ -1,3 +1,6 @@
+import { withPhotos } from './car-photos.service.js';
+import { presentCar, gallery } from './car-images.js';
+import * as photos from '../repositories/car-photos.repository.js';
 import { withTransaction } from '../db/transaction.js';
 import type { AuditContext } from '../types/audit.js';
 import { withAudit, diff } from './audit.service.js';
@@ -25,7 +28,7 @@ export async function getCars(filters: CarsFilter) {
     const result = await findCars(filters);
 
     return {
-        items: result.items,
+        items: result.items.map(presentCar),
         pagination: {
             total: result.total,
             limit: filters.limit,
@@ -40,24 +43,39 @@ const characteristics = [
     'rental_class_id', 'transmission_id', 'fuel_type_id', 'seats', 'doors'
 ];
 
-export async function createCar(car: NewCar, ctx: AuditContext) {
-    return withAudit(ctx, async (client, record) => {
+export async function createCar(car: NewCar, ctx: AuditContext, files: Express.Multer.File[] = []) {
+    return withPhotos(files, ctx, async (client, record, keys) => {
         const created = await createCarRepository(car, client);
         record({ action: 'car.created', entity_id: created.car_id,
             new_values: diff({}, created, [...characteristics, 'price_per_day', 'status'])!.new_values });
-        return created;
+        if (keys.length) {
+            await photos.append(client, created.car_id, keys, 0);
+            const rows = await photos.list(client, created.car_id);
+            record({ action: 'car.photos_changed', entity_id: created.car_id,
+                new_values: { photo_ids: rows.map(row => row.id), primary_photo_id: rows[0]!.id },
+                metadata: { operation: 'add' } });
+            return { ...created, ...gallery(rows, created.image_url) };
+        }
+        return { ...created, photos: [] };
     });
 }
 
 export async function getCarById(id: number, includeDeleted = false) {
-    return await findCarsById(id, includeDeleted);
+    return presentCar(await findCarsById(id, includeDeleted));
 }
 
 export async function updateCar(id: number, updates: UpdateCar, ctx: AuditContext) {
     return withAudit(ctx, async (client, record) => {
         const before = await lockCar(id, client);
-        const car = await updateCarRepository(id, updates, client);
-        if (!car) return car;
+        if (!before || before.deleted_at) return undefined;
+        const rows = await photos.list(client, id);
+        // Старый клиент может отправить обратно вычисленный URL обложки.
+        // В cars.image_url оставляем исходную ссылку, иначе удаление фото сломает fallback.
+        if (rows.length && updates.image_url === gallery(rows, before.image_url).image_url) {
+            updates = { ...updates };
+            delete updates.image_url;
+        }
+        const car = Object.keys(updates).length ? await updateCarRepository(id, updates, client) : before;
         const price = diff(before, car, ['price_per_day']);
         const status = diff(before, car, ['status']);
         const changes = diff(before, car, characteristics);
@@ -67,13 +85,13 @@ export async function updateCar(id: number, updates: UpdateCar, ctx: AuditContex
             ...changes, ...(fields.length ? { metadata: { changed_fields: fields } } : {}) });
         if (price) record({ action: 'car.price_changed', entity_id: id, ...price });
         if (status) record({ action: 'car.status_changed', entity_id: id, ...status });
-        return car;
+        return { ...car, ...gallery(rows, car.image_url) };
     });
 }
 
 // временная функция до ролей
 export async function temporaryFindAllCars() {
-    return await temporaryFindAllCarsRepository();
+    return (await temporaryFindAllCarsRepository()).map(presentCar);
 }
 
 // мягкое удаление
@@ -85,7 +103,7 @@ export async function deleteCar(id: number, ctx: AuditContext) {
             record({ action: 'car.deleted', entity_id: id,
                 old_values: { deleted_at: null }, new_values: { deleted_at: car.deleted_at } });
         }
-        return car;
+        return car && { ...car, ...gallery(await photos.list(client, id), car.image_url) };
     });
 }
 
@@ -97,7 +115,7 @@ export async function restoreCar(id: number, ctx: AuditContext) {
         const car = await restoreCarRepository(id, client);
         if (before?.deleted_at && car) record({ action: 'car.restored', entity_id: id,
             old_values: { deleted_at: before.deleted_at }, new_values: { deleted_at: null } });
-        return car;
+        return car && { ...car, ...gallery(await photos.list(client, id), car.image_url) };
     });
 }
 

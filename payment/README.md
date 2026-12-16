@@ -41,7 +41,7 @@ docker compose --profile tunnel up -d ngrok
 3. В панели ngrok найдите HTTPS-адрес туннеля. В настройках магазина укажите `https://<адрес-туннеля>/webhooks/yookassa` для событий `payment.succeeded` и `payment.canceled`. Если домен изменится, обновите адрес в магазине.
 4. После демонстрации остановите туннель из `backend/` командой `docker compose --profile tunnel stop ngrok`.
 
-[Политика ngrok](config/ngrok-policy.yml) пропускает только `POST /webhooks/yookassa`. Сервис запрашивает состояние платежа у ЮKassa, сверяет его с уведомлением и передаёт результат в `POST /internal/payments/status` основного API.
+[Политика ngrok](config/ngrok-policy.yml) и [внутренний шлюз](../backend/config/tunnel.conf) пропускают `POST /webhooks/yookassa` к payment и публичные GET/HEAD фотографий к RustFS. Для [настройки фотографий](../backend/README.md#фотографии-и-туннель) используется тот же домен. Консоль и остальные пути закрыты. Сервис запрашивает состояние платежа у ЮKassa, сверяет его с уведомлением и передаёт результат в `POST /internal/payments/status` основного API.
 
 ## Проверка оплаты
 

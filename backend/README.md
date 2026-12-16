@@ -15,7 +15,7 @@ docker compose ps
 
 Дальше все команды выполняются из `backend/`. Используйте [этот Compose](docker-compose.yml). Старый корневой файл оставлен для совместимости и не выполняет миграции.
 
-Откройте [каталог](http://localhost:3000/cars), [Swagger UI](http://localhost:3000/docs) или [OpenAPI JSON](http://localhost:3000/openapi.json). Команда поднимает PostgreSQL 17, API и payment. Туннель, клиент и мониторинг для этого не нужны. Для оплаты [настройте тестовый магазин](../payment/README.md#тестовый-магазин). Инструкция по запуску интерфейса находится в [README клиента](../frontend/README.md).
+Откройте [каталог](http://localhost:3000/cars), [Swagger UI](http://localhost:3000/docs) или [OpenAPI JSON](http://localhost:3000/openapi.json). Команда поднимает PostgreSQL 17, RustFS, API и payment. Туннель, клиент и мониторинг для этого не нужны. Для оплаты [настройте тестовый магазин](../payment/README.md#тестовый-магазин). Инструкция по запуску интерфейса находится в [README клиента](../frontend/README.md).
 
 При первом старте PostgreSQL выполняет `db/01-schema.sql` и `db/02-seed.sql`. Backend запускает `node-pg-migrate` перед стартом API. При повторном запуске начальные SQL-файлы не исполняются. Если запуск прервался, проверьте `docker compose logs backend postgres payment`. Для остановки с сохранением данных используйте `docker compose down`.
 
@@ -31,6 +31,26 @@ docker compose ps
 | `INTERNAL_SERVICE_TOKEN` | Одинаковое случайное значение в обоих сервисах |
 | `PAYMENT_SERVICE_URL` | Адрес payment в сети Compose — `http://payment:3002`. Адрес возврата и туннель описаны в [инструкции payment](../payment/README.md) |
 | `GRAFANA_ADMIN_PASSWORD` | Начальный пароль Grafana. Нужен при чтении Compose, скрипт создаёт его автоматически |
+
+## Фотографии и туннель
+
+[Контракты для frontend](../PHOTO_STORAGE_API.md) · [Реализация и проверка через Postman](../PHOTO_STORAGE_IMPLEMENTATION.md) · [Резервная копия](PHOTO_BACKUP.md)
+
+При первой установке `init-local.sh` создаёт также два ключа RustFS. Для уже работающего проекта **до обновления** сохраните резервную копию и вручную добавьте отсутствующие строки в `backend/.env`. Сгенерируйте значения двух ключей через `openssl rand -hex 10` и `openssl rand -hex 20`. Существующие ключи и пароли не меняйте. Не переносите в .env текстовые заполнители.
+
+| Переменная | Значение |
+|---|---|
+| S3_ACCESS_KEY, S3_SECRET_KEY | Две случайные строки для RustFS и SDK, только на сервере |
+| S3_REGION | `us-east-1` |
+| S3_BUCKET | `car-rental-public` — выделенный bucket проекта |
+| S3_ENDPOINT | `http://127.0.0.1:9000` для Node.js на хосте. Compose подставляет `http://rustfs:9000` |
+| S3_PUBLIC_URL | `http://localhost:9000/car-rental-public` либо HTTPS-адрес туннеля с тем же суффиксом |
+
+Выполните `docker compose up -d --build --wait backend payment`. Проверьте `docker compose ps`, `curl -fsS http://127.0.0.1:9000/health` и `docker compose logs backend` (сообщение `Photo bucket ready`). Перед стартом API SDK создаёт bucket при отсутствии и задаёт ему политику публичного чтения префикса `cars/`. Не используйте bucket с посторонними политиками. Данные хранятся в `rustfs_data`, S3 слушает на loopback хоста, консоль отключена.
+
+Для показа извне настройте [существующий туннель](../payment/README.md#уведомления-юkassa). Из backend выполните `docker compose --profile tunnel up -d --force-recreate --no-deps tunnel-gateway ngrok` после запуска backend и payment, если обновляете уже работающий туннель. Задайте `S3_PUBLIC_URL=https://<домен>/car-rental-public`, затем выполните `docker compose up -d --no-deps --force-recreate backend`. При смене домена поменяйте также адрес webhook в ЮKassa. Уже сохранённые ключи менять не нужно. Чтобы вернуться к локальным URL, верните исходное значение и пересоздайте backend.
+
+Проверяйте публичную ссылку из карточки без cookies. Единственный туннель пропускает POST уведомления ЮKassa и GET/HEAD по пути фото без query. Остальные маршруты, включая административные, закрыты. Ссылки на фото остаются публичными при архивировании автомобиля. Секреты и документы клиентов в этот bucket не помещайте.
 
 ### Первый администратор и менеджер
 
@@ -67,8 +87,9 @@ docker compose exec -T postgres psql -U vela -d car_rental -v email=manager@exam
 
 ```sh
 docker compose stop backend
-docker compose up -d --wait postgres
+docker compose up -d --wait postgres rustfs
 npm ci
+npx tsx src/storage/init.ts
 npm run dev
 ```
 
@@ -82,7 +103,7 @@ npm run test:unit
 npm run test:integration
 ```
 
-Интеграционные тесты создают отдельный стенд PostgreSQL с имитацией ЮKassa и удаляют его после завершения. В них входит сравнение методов и путей клиентских маршрутов с OpenAPI. Внутренний callback между сервисами исключён.
+Интеграционные тесты создают уникальный Compose-проект с отдельными PostgreSQL и RustFS в tmpfs, шлюзом и имитацией ЮKassa. После завершения останавливается только этот проект. В них входит сравнение методов и путей клиентских маршрутов с OpenAPI. Внутренний callback между сервисами исключён.
 
 Для smoke-тестов на запущенном Docker-стенде задайте `SMOKE_EMAIL` и `SMOKE_PASSWORD` зарегистрированного тестового клиента в `backend/.env`. Затем выполните
 
