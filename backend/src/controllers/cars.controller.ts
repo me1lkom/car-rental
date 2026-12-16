@@ -1,3 +1,5 @@
+import { withUpload } from '../middleware/photo-upload.js';
+import { HttpError } from '../middleware/error-handler.js';
 import { auditContext } from '../utils/audit-context.js';
 import type { Request, Response } from 'express';
 import {
@@ -38,6 +40,19 @@ export async function getCars(req: Request, res: Response) {
 
 
 export async function createCar(req: Request, res: Response) {
+    if (req.is('multipart/form-data')) {
+        const car = await withUpload(req, res, 'photos', files => {
+            const data = { ...req.body };
+            for (const name of ['year', 'body_type_id', 'drive_type_id', 'rental_class_id',
+                'transmission_id', 'fuel_type_id', 'seats', 'doors', 'price_per_day']) {
+                if (typeof data[name] === 'string' && /^\d+$/.test(data[name])) data[name] = Number(data[name]);
+            }
+            const result = createCarSchema.strict().safeParse(data);
+            if (!result.success) throw new HttpError(400, 'Invalid car data', result.error.issues);
+            return createCarService(result.data, auditContext(req), files);
+        });
+        return res.status(201).json(car);
+    }
     const result = createCarSchema.safeParse(req.body);
 
     if (!result.success) {

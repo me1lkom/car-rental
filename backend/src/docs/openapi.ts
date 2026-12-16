@@ -13,11 +13,12 @@ type EndpointOptions = {
     summary: string;
     description?: string;
     security?: 'cookieAuth' | 'refreshCookie';
-    parameters?: ApiParameter[];
+    parameters?: readonly ApiParameter[];
     body?: Schema;
+    multipart?: Schema;
     response?: Schema;
     status?: 200 | 201 | 204;
-    errors?: number[];
+    errors?: readonly number[];
 };
 
 const str = { type: 'string' };
@@ -31,9 +32,12 @@ const objectOf = (properties: Record<string, unknown>, required?: string[]) => (
     properties,
     ...(required ? { required } : {})
 });
-const body = (schema: Schema) => ({
+const body = (schema?: Schema, multipart?: Schema) => ({
     required: true,
-    content: { 'application/json': { schema } }
+    content: {
+        ...(schema ? { 'application/json': { schema } } : {}),
+        ...(multipart ? { 'multipart/form-data': { schema: multipart } } : {})
+    }
 });
 const query = (name: string, schema: Schema, description?: string): ApiParameter => ({
     name, in: 'query', schema, ...(description ? { description } : {})
@@ -47,13 +51,16 @@ const errorDescription: Record<number, string> = {
     401: 'Авторизация отсутствует или недействительна',
     403: 'Недостаточно прав',
     404: 'Ресурс не найден',
-    502: 'Ошибка сервиса оплаты или некорректный ответ',
+    413: 'Превышен размер файла, число файлов или лимит multipart',
+    415: 'Неверный формат или содержимое изображения',
+    503: 'Все слоты загрузки заняты',
+    502: 'Ошибка хранилища или сервиса оплаты',
     504: 'Истекло время ожидания сервиса оплаты',
     409: 'Конфликт данных или недопустимое действие'
 };
 
 function endpoint({
-    tag, summary, description, security, parameters, body: requestSchema,
+    tag, summary, description, security, parameters, body: requestSchema, multipart,
     response: responseSchema, status = 200, errors = []
 }: EndpointOptions) {
     const responses: Record<string, unknown> = {
@@ -74,7 +81,7 @@ function endpoint({
         ...(description ? { description } : {}),
         ...(security ? { security: [{ [security]: [] }] } : {}),
         ...(parameters ? { parameters } : {}),
-        ...(requestSchema ? { requestBody: body(requestSchema) } : {}),
+        ...(requestSchema || multipart ? { requestBody: body(requestSchema, multipart) } : {}),
         responses
     };
 }
@@ -161,6 +168,14 @@ const carFieldsRequired = [
     'rental_class_id', 'transmission_id', 'fuel_type_id', 'seats', 'doors',
     'price_per_day', 'status'
 ];
+const binaryPhoto = { ...str, format: 'binary', description: 'JPEG, PNG или WebP до 10 МиБ, до 32 Мп, один кадр' };
+const photoFiles = { ...arrayOf(binaryPhoto), minItems: 1, maxItems: 10 };
+const photoId: ApiParameter = { ...idParameter, name: 'photoId' };
+const galleryOptions = {
+    tag: 'Cars', security: 'cookieAuth', response: schemaRef('CarGallery'),
+    parameters: [idParameter, photoId], errors: [400, 401, 403, 404, 409]
+} as const;
+const uploadErrors = [400, 401, 403, 404, 409, 413, 415, 502, 503];
 const rentalFields = {
     user_id: positiveId,
     car_id: positiveId,
@@ -329,11 +344,22 @@ export const openapiDocument = {
                     year: int, duration_days: { ...int, description: 'Обе даты включены' }
                 })
             }),
+            CarPhoto: objectOf({
+                id: positiveId, car_id: positiveId, url: { ...str, format: 'uri' },
+                sort_order: { ...int, minimum: 0, maximum: 9 }, is_primary: { type: 'boolean' },
+                created_at: { type: 'string', format: 'date-time' }
+            }, ['id', 'car_id', 'url', 'sort_order', 'is_primary', 'created_at']),
+            CarGallery: objectOf({
+                image_url: { ...str, nullable: true },
+                photos: { ...arrayOf(schemaRef('CarPhoto')), maxItems: 10 }
+            }, ['image_url', 'photos']),
             Car: objectOf({
                 average_rating: { type: 'number', nullable: true, description: 'Средняя оценка опубликованных отзывов' },
                 reviews_count: int,
                 car_id: positiveId,
                 ...carProperties,
+                image_url: { ...str, nullable: true, description: 'Главная фотография или старая ссылка' },
+                photos: { ...arrayOf(schemaRef('CarPhoto')), maxItems: 10, description: 'В карточке, отсутствует в списке' },
                 deleted_at: { type: 'string', format: 'date-time', nullable: true },
                 body_type_name: str, drive_type_name: str, rental_class_name: str,
                 transmission_name: str, fuel_type_name: str
@@ -649,8 +675,27 @@ export const openapiDocument = {
             post: endpoint({
                 tag: 'Cars', summary: 'Добавить автомобиль (manager/admin)', security: 'cookieAuth',
                 body: schemaRef('CarCreate'), response: schemaRef('Car'), status: 201,
-                errors: [400, 401, 403, 409]
+                multipart: objectOf({ ...carProperties, photos: photoFiles }, [...carFieldsRequired, 'photos']),
+                description: 'JSON без файлов либо поля формы и повторяемое photos. Первый файл становится главным.',
+                errors: uploadErrors
             })
+        },
+        '/cars/{id}/photos': {
+            post: endpoint({ ...galleryOptions, parameters: [idParameter], summary: 'Добавить фото (manager/admin)',
+                status: 201, multipart: objectOf({ photos: photoFiles }, ['photos']), errors: uploadErrors })
+        },
+        '/cars/{id}/photos/order': {
+            patch: endpoint({ ...galleryOptions, parameters: [idParameter], summary: 'Полный порядок фото (manager/admin)',
+                body: { ...objectOf({ photo_ids: { ...arrayOf(positiveId), uniqueItems: true, minItems: 1, maxItems: 10 } },
+                    ['photo_ids']), additionalProperties: false } })
+        },
+        '/cars/{id}/photos/{photoId}': {
+            put: endpoint({ ...galleryOptions, summary: 'Заменить файл (manager/admin)',
+                multipart: objectOf({ photo: binaryPhoto }, ['photo']), errors: uploadErrors }),
+            delete: endpoint({ ...galleryOptions, summary: 'Удалить фото (manager/admin)' })
+        },
+        '/cars/{id}/photos/{photoId}/primary': {
+            patch: endpoint({ ...galleryOptions, summary: 'Выбрать главное фото (manager/admin)' })
         },
         '/cars/car-attributes': {
             get: endpoint({

@@ -41,7 +41,8 @@ function summary(ctx: AuditContext, event: AuditEvent) {
 
 export async function withAudit<T>(
     ctx: AuditContext,
-    operation: (client: PoolClient, record: (event: AuditEvent) => void) => Promise<T>
+    operation: (client: PoolClient, record: (event: AuditEvent) => void) => Promise<T>,
+    beforeCommit?: () => void
 ): Promise<T> {
     const events: AuditEvent[] = [];
     let writing: AuditEvent | undefined;
@@ -53,14 +54,14 @@ export async function withAudit<T>(
             writing = undefined;
         }
         return value;
-    }, (error, rolledBack) => {
+    }, (error, rolledBack, committing) => {
         if (writing) {
             const code = error instanceof Error && 'code' in error ? error.code : undefined;
             ctx.log.error({ ...summary(ctx, writing), event: 'audit.write_failed',
                 db_error_code: code, transaction_status: rolledBack ? 'rolled_back' : 'unknown' });
         }
-        if (!rolledBack) ctx.log.error({ event: 'transaction.rollback_failed' });
-    });
+        if (!rolledBack) ctx.log.error({ event: committing ? 'transaction.outcome_unknown' : 'transaction.rollback_failed' });
+    }, beforeCommit);
     for (const event of events) ctx.log.info({ ...summary(ctx, event), event: 'audit.committed' });
     return result;
 }

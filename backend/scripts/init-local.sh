@@ -13,7 +13,11 @@ token=$(openssl rand -hex 32)
 db=$(openssl rand -hex 24)
 jwt=$(openssl rand -hex 32)
 grafana=$(openssl rand -hex 24)
-sed -e "s/^DB_PASSWORD=$/DB_PASSWORD=$db/" \
+s3_access=$(openssl rand -hex 10)
+s3_secret=$(openssl rand -hex 20)
+sed -e "s/^S3_ACCESS_KEY=$/S3_ACCESS_KEY=$s3_access/" \
+    -e "s/^S3_SECRET_KEY=$/S3_SECRET_KEY=$s3_secret/" \
+    -e "s/^DB_PASSWORD=$/DB_PASSWORD=$db/" \
     -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://vela:$db@127.0.0.1:5432/car_rental|" \
     -e "s/^JWT_SECRET_KEY=$/JWT_SECRET_KEY=$jwt/" \
     -e "s/^GRAFANA_ADMIN_PASSWORD=$/GRAFANA_ADMIN_PASSWORD=$grafana/" \

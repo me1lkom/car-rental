@@ -1,3 +1,4 @@
+import { coverSql, gallerySql } from './car-photos.repository.js';
 import type { PoolClient } from 'pg';
 import pool from '../db/database.js';
 import type { NewCar, UpdateCar, CarsFilter } from '../schemas/cars.schema.js';
@@ -110,7 +111,7 @@ export async function findCars(filters: CarsFilter) {
 
     const query = `
         SELECT
-            c.*, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
+            c.*, ${coverSql}, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
             bt.name AS body_type_name,
             dt.name AS drive_type_name,
             rc.name AS rental_class_name,
@@ -193,7 +194,7 @@ export async function createCar(car: NewCar, client: PoolClient) {
 export async function findCarsById(id: number, includeDeleted = false) {
     const query = `
         SELECT 
-            c.*, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
+            c.*, ${gallerySql}, ratings.average_rating, COALESCE(ratings.reviews_count, 0) AS reviews_count,
             bt.name AS body_type_name,
             dt.name AS drive_type_name,
             rc.name AS rental_class_name,
@@ -245,7 +246,7 @@ export async function updateCar(id: number, updates: UpdateCar, client: PoolClie
 
 export async function temporaryFindAllCars() {
     const query = `
-        SELECT * FROM cars
+        SELECT c.*, ${coverSql} FROM cars c
     `
     const result = await pool.query(query);
     return result.rows;

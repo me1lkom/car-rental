@@ -1,6 +1,6 @@
 on_http_request:
   - expressions:
-      - "req.url.path != '/webhooks/yookassa' || req.method != 'POST'"
+      - "!(req.url.path == '/webhooks/yookassa' && req.method == 'POST') && !((req.method == 'GET' || req.method == 'HEAD') && req.url.path.startsWith('/car-rental-public/cars/'))"
     actions:
       - type: custom-response
         config:
