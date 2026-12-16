@@ -8,26 +8,14 @@ import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
 import { api, canManage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
-import { clearHistory, getDocuments, getHistory, getProfile, saveDocument, saveProfile, shrinkImage } from "../saved"
+import { clearHistory, getHistory, getProfile, saveProfile, shrinkImage } from "../saved"
 
 const menu = [
   ["profile", "Мой профиль"],
-  ["documents", "Проверка документов"],
   ["orders", "Заявки"],
   ["reviews", "Отзывы"],
   ["favorites", "Избранное"],
   ["history", "История просмотров"],
-]
-
-const docs = [
-  ["passport", "Паспорт", [
-    ["passport1", "Первый разворот", "ФИО и место выдачи"],
-    ["passport2", "Второй разворот", "Прописка"],
-  ]],
-  ["license", "Водительское удостоверение", [
-    ["license1", "Первая сторона", "Личные данные"],
-    ["license2", "Вторая сторона", "Категории"],
-  ]],
 ]
 
 function holdExpired(order) {
@@ -82,14 +70,12 @@ export function Account() {
     return () => { active = false }
   }, [tab, favorites])
   const [history, setHistory] = useState([])
-  const [documents, setDocuments] = useState({})
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ name: "", surname: "", phone: "" })
   const [paying, setPaying] = useState(0)
 
   function loadSaved() {
     setHistory(getHistory())
-    setDocuments(getDocuments())
   }
 
   useEffect(() => {
@@ -171,22 +157,8 @@ export function Account() {
     toast("Профиль сохранён")
   }
 
-  async function onDocument(key, event) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
-    try {
-      const image = await shrinkImage(file)
-      saveDocument(key, image)
-      setDocuments((current) => ({ ...current, [key]: image }))
-    } catch {
-      toast.error("Не удалось прочитать фото")
-    }
-  }
-
   const statuses = ["Все", ...new Set(orders.map((order) => orderLabel(order)))]
   const visibleOrders = status === "Все" ? orders : orders.filter((order) => orderLabel(order) === status)
-  const uploaded = ["passport1", "passport2", "license1", "license2"].filter((key) => documents[key]).length
 
   return (
     <PageState loading={loading} error="">
@@ -238,30 +210,6 @@ export function Account() {
                       <button className="btn" type="button" onClick={() => setEditing(true)}>Редактировать</button>
                     )}
                   </form>
-                </>
-              )}
-
-              {tab === "documents" && (
-                <>
-                  <h1>Личные документы</h1>
-                  <p className="lead">Нужны паспорт и водительское удостоверение. Нажмите на карточку и выберите фото.</p>
-                  <p className={uploaded === 4 ? "doc-banner ok" : "doc-banner"}>
-                    {uploaded === 4 ? "Все документы загружены" : "Загружено " + uploaded + " из 4"}
-                  </p>
-                  {docs.map(([id, title, slots]) => (
-                    <div key={id} className="field-block">
-                      <h2>{title}</h2>
-                      <div className="doc-grid">
-                        {slots.map(([key, label, hint]) => (
-                          <label key={key} className="doc-slot">
-                            {documents[key] ? <img src={documents[key]} alt="" /> : <span>{hint}</span>}
-                            <b>{label}{documents[key] ? " ✓" : ""}</b>
-                            <input type="file" accept="image/*" hidden onChange={(event) => onDocument(key, event)} />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
                 </>
               )}
 

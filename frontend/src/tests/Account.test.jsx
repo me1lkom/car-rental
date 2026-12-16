@@ -41,6 +41,7 @@ describe('Личный кабинет', () => {
     expect(await screen.findByRole('heading', { name: 'Базовые настройки' })).toBeInTheDocument()
     expect(screen.getAllByText('Иван').length).toBeGreaterThan(0)
     expect(screen.getByText('ivan@test.com')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Проверка документов' })).not.toBeInTheDocument()
   })
 
   it('показывает сообщение если заявок нет', async () => {

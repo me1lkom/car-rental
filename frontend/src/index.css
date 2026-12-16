@@ -1236,57 +1236,6 @@ button.btn.btn-ghost:hover {
   gap: 8px;
 }
 
-.doc-banner {
-  background: #eef1e6;
-  color: #3f4434;
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin: 0 0 20px;
-}
-
-.doc-banner.ok {
-  background: #5f644c;
-  color: #fff;
-}
-
-.doc-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.doc-slot {
-  display: grid;
-  gap: 8px;
-  min-height: 150px;
-  border: 1px dashed #d9d3cb;
-  border-radius: 14px;
-  padding: 12px;
-  cursor: pointer;
-  background: #faf9f7;
-}
-
-.doc-slot img {
-  width: 100%;
-  height: 110px;
-  object-fit: cover;
-  border-radius: 10px;
-}
-
-.doc-slot span {
-  display: grid;
-  place-items: center;
-  height: 110px;
-  color: #8a847c;
-  text-align: center;
-}
-
-@media (max-width: 800px) {
-  .doc-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .car-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.75fr);

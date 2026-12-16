@@ -63,14 +63,6 @@ export function saveProfile(patch) {
   return next
 }
 
-export function getDocuments() {
-  return readObject("vela-documents")
-}
-
-export function saveDocument(key, value) {
-  write("vela-documents", { ...getDocuments(), [key]: value })
-}
-
 export function getHistory() {
   return read("vela-history")
 }
