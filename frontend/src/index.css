@@ -1931,3 +1931,12 @@ body:has(.place-picker[open]) { overflow: hidden; }
   .place-actions { flex-wrap: wrap; }
   .place-actions .btn { flex: 1; }
 }
+
+.account-card, .saved-row > div, .review-list, .review {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.review p, .saved-row .spec { white-space: pre-line; }
+.review-form button:disabled { opacity: .55; cursor: default; }
+.review-list + .btn, .saved-list + .btn, .fleet + .btn { margin-top: 16px; }

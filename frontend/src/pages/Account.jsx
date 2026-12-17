@@ -1,15 +1,22 @@
+import { loadCars } from "../catalog"
+import { MyReviews, ReviewBox, reviewStatus } from "../components/MyReviews"
+import { CarImage } from "../components/CarImage"
+import { ListState } from "../components/ListState"
+import { useList } from "../hooks/useList"
+import { useFavorites } from "../hooks/useFavorites"
 import { payRental } from "../payment"
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
-import { api, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
+import { api, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
 import { clearHistory, getHistory } from "../saved"
 
 const menu = [
   ["profile", "Мой профиль"],
   ["orders", "Заявки"],
+  ["reviews", "Мои отзывы"],
   ["favorites", "Избранное"],
   ["history", "История просмотров"],
 ]
@@ -43,13 +50,13 @@ function paymentError(err) {
 
 export function Account() {
   const navigate = useNavigate()
-  const [user, setUser] = useState(null)
-  const [orders, setOrders] = useState([])
+  const favorites = useFavorites()
+  const user = favorites.profile
+  const orders = useList("/rentals/my")
+  const [cars, setCars] = useState({})
   const [tab, setTab] = useState("profile")
-  const [status, setStatus] = useState("all")
-  const [ordersError, setOrdersError] = useState("")
+  const [profileError, setProfileError] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [favorites, setFavorites] = useState([])
   const [history, setHistory] = useState([])
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ name: "", surname: "", phone: "" })
@@ -61,33 +68,29 @@ export function Account() {
 
   function applyProfile(profile) {
     saveUser(profile)
-    setUser(profile)
+    favorites.setProfile(profile)
     setDraft({ name: profile.name || "", surname: profile.surname || "", phone: profile.phone || "" })
-    setFavorites(profile.favorite_cars || [])
   }
 
   useEffect(() => {
+    let active = true
     api("/auth/me")
-      .then(applyProfile)
-      .catch(() => navigate("/login"))
-      .finally(() => setLoading(false))
-    Promise.all([
-      api("/rentals/my"),
-      api("/cars").catch(() => ({ items: [] })),
-    ])
-      .then(([rentalsData, carsData]) => {
-        const list = Array.isArray(rentalsData) ? rentalsData : rentalsData?.items || []
-        const cars = carsData?.items || carsData || []
-        const byId = Object.fromEntries(cars.map((car) => [String(car.car_id), car]))
-        setOrders(list.map((order) => {
-          const full = byId[String(order.car?.car_id)]
-          return full ? { ...order, car: { ...order.car, ...full } } : order
-        }))
+      .then((profile) => { if (active) applyProfile(profile) })
+      .catch((error) => {
+        if (!active) return
+        if (error.status === 401) navigate("/login")
+        else setProfileError(true)
       })
-      .catch(() => setOrdersError("Не удалось загрузить заявки"))
+      .finally(() => { if (active) setLoading(false) })
+    loadCars().then((data) => {
+      setCars(Object.fromEntries(data.map((car) => [car.car_id, car])))
+    }).catch(() => {})
     loadSaved()
     window.addEventListener("vela-saved", loadSaved)
-    return () => window.removeEventListener("vela-saved", loadSaved)
+    return () => {
+      active = false
+      window.removeEventListener("vela-saved", loadSaved)
+    }
   }, [])
 
   async function logout() {
@@ -128,13 +131,10 @@ export function Account() {
     }
   }
 
-  async function dropFavorite(carId) {
-    try {
-      await api("/cars/favorite", "POST", { car_id: carId })
-      setFavorites((list) => list.filter((car) => String(car.car_id) !== String(carId)))
-    } catch (error) {
-      toast.error(translateError(error.message))
-    }
+  function updateReview(review) {
+    if (!review) return orders.reload()
+    const order = orders.items.find((item) => item.rental_id === review.rental.rental_id)
+    if (order) orders.replace("rental_id", { ...order, can_review: false, review })
   }
 
   const statuses = [
@@ -148,13 +148,19 @@ export function Account() {
     ["cancelled", "Отменена"],
     ["rejected", "Отклонена"],
   ]
-  const visibleOrders = status === "all" ? orders : orders.filter((order) => order.status_code === status)
+
+  if (profileError) return (
+    <main className="page">
+      <p className="error">Не удалось загрузить профиль</p>
+      <button className="btn" onClick={() => window.location.reload()}>Повторить</button>
+    </main>
+  )
 
   return (
     <PageState loading={loading} error="">
       {user && (
         <>
-          <Header />
+          <Header profile={user} />
           <main className="page cabinet">
             <aside className="account-menu">
               {menu.map(([id, label]) => (
@@ -200,25 +206,24 @@ export function Account() {
                 <>
                   <p className="account-kicker">Аренда</p>
                   <h1>Мои заявки</h1>
-                  {ordersError && <p className="error">{ordersError}</p>}
                   <div className="status-filters">
                     {statuses.map(([code, label]) => (
-                      <button key={code} type="button" className={status === code ? "on" : ""} onClick={() => setStatus(code)}>
+                      <button key={code} type="button" className={orders.status === code ? "on" : ""} onClick={() => orders.filter(code)}>
                         {label}
                       </button>
                     ))}
                   </div>
-                  {!ordersError && visibleOrders.length === 0 && (
+                  {!orders.error && !orders.loading && orders.items.length === 0 && (
                     <div className="empty-center">
-                      <h2>Пока у вас нет заявок</h2>
+                      <h2>{orders.status === "all" ? "Пока у вас нет заявок" : "Заявок с таким статусом нет"}</h2>
                       <p className="lead">Выберите машину в каталоге и отправьте заявку.</p>
                       <Link className="btn" to="/">Найти автомобиль</Link>
                     </div>
                   )}
                   <div className="saved-list">
-                    {visibleOrders.map((order) => (
+                    {orders.items.map((order) => (
                       <article key={order.rental_id} className="saved-row">
-                        <img src={carImage(order.car)} alt={carName(order.car)} />
+                        <CarImage car={cars[order.car.car_id] || order.car} />
                         <div>
                           <p className="tag">Заявка-{order.rental_id}</p>
                           <h3>{carName(order.car)}</h3>
@@ -227,10 +232,13 @@ export function Account() {
                           {order.status_code === "pending_payment" && holdExpired(order) && (
                             <p className="spec">15 минут прошли, машина снова свободна. Заявка в списке останется, пока сервер её не отменит.</p>
                           )}
-                          {(order.can_review || order.status_code === "completed") && !order.review && (
-                            <ReviewBox rentalId={order.rental_id} />
+                          {order.extras?.length > 0 && <p className="spec">Услуги — {order.extras.map((item) => item.name).join(", ")}</p>}
+                          {order.delivery_address && <p className="spec">Доставка — {order.delivery_address}, {order.delivery_time?.slice(0, 5)}</p>}
+                          {order.return_address && <p className="spec">Возврат — {order.return_address}, {order.return_time?.slice(0, 5)}</p>}
+                          {order.can_review && !order.review && (
+                            <ReviewBox rentalId={order.rental_id} onSaved={updateReview} onConflict={orders.reload} />
                           )}
-                          {order.review && <p className="field-ok">Отзыв отправлен</p>}
+                          {order.review && <p className="spec">Отзыв — {reviewStatus[order.review.status]} · {order.review.rating}/5</p>}
                         </div>
                         <div className="saved-actions">
                           <b>{formatPrice(order.total_price)}</b>
@@ -244,21 +252,25 @@ export function Account() {
                       </article>
                     ))}
                   </div>
+                  <ListState list={orders} message="Не удалось загрузить заявки" />
                 </>
               )}
+
+              {tab === "reviews" && <MyReviews onChange={updateReview} />}
 
               {tab === "favorites" && (
                 <>
                   <p className="account-kicker">Сохранённое</p>
                   <h1>Избранное</h1>
-                  {favorites.length === 0 ? (
+                  <p className="spec">{favorites.items.length} из 10 автомобилей</p>
+                  {favorites.items.length === 0 ? (
                     <div className="empty-center">
                       <h2>Пока ничего не сохранено</h2>
                       <p className="lead">Нажмите «В избранное» на странице машины или сердечко в каталоге.</p>
                       <Link className="btn" to="/">В каталог</Link>
                     </div>
                   ) : (
-                    <SavedCars items={favorites} onRemove={dropFavorite} />
+                    <SavedCars items={favorites.items.map((car) => cars[car.car_id] || car)} onRemove={favorites.toggle} disabled={favorites.disabled} />
                   )}
                 </>
               )}
@@ -291,41 +303,6 @@ export function Account() {
   )
 }
 
-function ReviewBox({ rentalId }) {
-  const [score, setScore] = useState(5)
-  const [text, setText] = useState("")
-  const [sent, setSent] = useState(false)
-
-  async function send(event) {
-    event.preventDefault()
-    if (Array.from(text.trim()).length < 10) {
-      toast.error("Напишите хотя бы 10 символов")
-      return
-    }
-    try {
-      await api("/reviews", "POST", { rental_id: rentalId, rating: score, comment: text.trim() })
-      setSent(true)
-      toast.success("Отзыв отправлен на модерацию")
-    } catch (error) {
-      toast.error(translateError(error.message))
-    }
-  }
-
-  if (sent) return <p className="field-ok">Отзыв отправлен. На карточке он появится после публикации.</p>
-  return (
-    <form className="review-form" onSubmit={send}>
-      <p className="spec">Оставить отзыв</p>
-      <div className="score-pick">
-        {[1, 2, 3, 4, 5].map((value) => (
-          <button type="button" key={value} className={value <= score ? "on" : ""} onClick={() => setScore(value)}>★</button>
-        ))}
-      </div>
-      <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Как прошла аренда" />
-      <button className="btn" type="submit">Отправить</button>
-    </form>
-  )
-}
-
 function ProfileField({ label, name, value, editing, onChange }) {
   return (
     <label className="field">
@@ -339,12 +316,12 @@ function ProfileField({ label, name, value, editing, onChange }) {
   )
 }
 
-function SavedCars({ items, onRemove }) {
+function SavedCars({ items, onRemove, disabled }) {
   return (
     <div className="saved-list">
       {items.map((car) => (
         <article key={car.car_id} className="saved-row">
-          <img src={carImage(car)} alt={carName(car)} />
+          <CarImage car={car} />
           <div>
             <h3>{carName(car)}</h3>
             <p className="spec">{[car.year, car.license_plate, car.body_type_name].filter(Boolean).join(" · ")}</p>
@@ -352,7 +329,7 @@ function SavedCars({ items, onRemove }) {
           </div>
           <div className="saved-actions">
             <Link className="btn" to={"/cars/" + car.car_id}>Открыть</Link>
-            {onRemove && <button type="button" className="btn btn-ghost" onClick={() => onRemove(car.car_id)}>Убрать</button>}
+            {onRemove && <button type="button" className="btn btn-ghost" disabled={disabled} onClick={() => onRemove(car)}>Убрать</button>}
           </div>
         </article>
       ))}
