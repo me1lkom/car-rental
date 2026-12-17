@@ -1,14 +1,23 @@
-import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { lazy, Suspense, useEffect, useState } from "react"
+import { Link, useLocation, useParams } from "react-router-dom"
 import DatePicker from "react-datepicker"
 import { ru } from "date-fns/locale"
 import "react-datepicker/dist/react-datepicker.css"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
-import { api, carImage, carName, formatDate, formatPrice, readUser } from "../api"
+import { api, carName, daysBetween, formatDate, formatPrice, readUser } from "../api"
 import { rememberCar } from "../saved"
-import { deliveryTimes, findAddress, inMoscow, office, osmMap } from "../places"
+import { office, osmMap } from "../places"
+import { CarImage } from "../components/CarImage"
+import { useCar } from "../hooks/useCar"
+import { bookingError, extraCost, rentalDetails, useExtras } from "../extras"
+
+const PlacePicker = lazy(() => import("../components/PlacePicker"))
+const locations = {
+  delivery: { atOffice: "Забрать у офиса", atAddress: "Привезти ко мне", title: "Получение автомобиля", time: "10:00" },
+  return_delivery: { atOffice: "Вернуть в офис", atAddress: "Забрать у меня", title: "Возврат автомобиля", time: "19:00" },
+}
 
 function toISO(date) {
   if (!date) return ""
@@ -19,62 +28,38 @@ function toISO(date) {
 
 export function Car() {
   const { id } = useParams()
-  const [car, setCar] = useState(null)
-  const [periods, setPeriods] = useState([])
+  return <CarDetails key={id} id={id} />
+}
+
+function CarDetails({ id }) {
+  const { state } = useLocation()
+  const draft = state || {}
+  const { car, periods, loading, error, checking, availabilityError } = useCar(id)
+  const { extras, loading: loadingExtras, error: extrasError, retry } = useExtras()
   const [similar, setSimilar] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [startDate, setStartDate] = useState(null)
-  const [endDate, setEndDate] = useState(null)
-  const [photoIndex, setPhotoIndex] = useState(0)
+  const [startDate, setStartDate] = useState(() => draft.start ? new Date(draft.start + "T00:00:00") : null)
+  const [endDate, setEndDate] = useState(() => draft.end ? new Date(draft.end + "T00:00:00") : null)
+  const [photo, setPhoto] = useState(null)
   const [favorite, setFavorite] = useState(false)
-  const [picked, setPicked] = useState([])
+  const [picked, setPicked] = useState(draft.picked || [])
   const [reviews, setReviews] = useState([])
-  const [extras, setExtras] = useState([])
-  const [delivery, setDelivery] = useState(false)
-  const [returnHome, setReturnHome] = useState(false)
-  const [returnTime, setReturnTime] = useState("19:00")
-  const [place, setPlace] = useState("")
-  const [drop, setDrop] = useState(null)
-  const [addressError, setAddressError] = useState("")
-  const [returnPlace, setReturnPlace] = useState("")
-  const [returnDrop, setReturnDrop] = useState(null)
-  const [returnAddressError, setReturnAddressError] = useState("")
-  const [time, setTime] = useState("10:00")
+  const [places, setPlaces] = useState(draft.places || {})
+  const [picker, setPicker] = useState("")
 
   useEffect(() => {
-    setLoading(true)
-    setError("")
-    api("/cars/" + id)
-      .then((data) => {
-        setCar(data)
-        rememberCar(data)
-        const me = readUser()
-        setFavorite(Boolean(me?.favorite_cars?.some((item) => String(item.car_id) === String(data.car_id))))
-        setLoading(false)
-        api("/cars/" + id + "/reviews")
-          .then((list) => setReviews(Array.isArray(list) ? list : list?.items || []))
-          .catch(() => setReviews([]))
-        api("/cars").then((list) => {
-          const items = list?.items || list || []
-          const related = items.filter((item) => String(item.car_id) !== String(data.car_id) && (
-            item.body_type_id === data.body_type_id || item.rental_class_id === data.rental_class_id
-          ))
-          const fallback = items.filter((item) => String(item.car_id) !== String(data.car_id))
-          setSimilar((related.length ? related : fallback).slice(0, 3))
-        }).catch(() => setSimilar([]))
-      })
-      .catch((err) => {
-        setError(err.status === 404 ? "Машина не найдена" : "Не удалось загрузить машину")
-        setLoading(false)
-      })
-    api("/cars/" + id + "/availability")
-      .then((data) => setPeriods(data.unavailable_periods || []))
-      .catch(() => setPeriods([]))
-    api("/extras")
-      .then((list) => setExtras(Array.isArray(list) ? list : []))
-      .catch(() => setExtras([]))
-  }, [id])
+    if (!car) return
+    rememberCar(car)
+    const me = readUser()
+    setFavorite(Boolean(me?.favorite_cars?.some((item) => String(item.car_id) === String(car.car_id))))
+    api("/cars/" + id + "/reviews")
+      .then((list) => setReviews(Array.isArray(list) ? list : list?.items || []))
+      .catch(() => setReviews([]))
+    api("/cars").then((list) => {
+      const other = (list?.items || list || []).filter((item) => item.car_id !== car.car_id)
+      const related = other.filter((item) => item.body_type_id === car.body_type_id || item.rental_class_id === car.rental_class_id)
+      setSimilar((related.length ? related : other).slice(0, 3))
+    }).catch(() => setSimilar([]))
+  }, [car, id])
 
   if (loading) return <><Header /><main className="page"><article className="panel"><p>Загрузка…</p></article></main></>
   if (error || !car) return (
@@ -89,22 +74,17 @@ export function Car() {
     </>
   )
 
-  const photos = [carImage(car), "/photos/interior.jpg", "/photos/eclass-2.jpg"]
-    .filter((photo, index, list) => photo && list.indexOf(photo) === index)
-  const days = startDate && endDate ? Math.max(0, Math.round((endDate - startDate) / 86400000)) : 0
+  const photos = car.photos || []
+  const photoIndex = photo ?? Math.max(0, photos.findIndex((item) => item.is_primary))
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Moscow" })
   const start = toISO(startDate)
   const end = toISO(endDate)
-  const busy = days > 0 && periods.some((period) => start < period.end_date && end > period.start_date)
-  const deliveryExtra = extras.find((item) => item.code === "delivery")
-  const returnExtra = extras.find((item) => item.code === "return_delivery")
-  const selectable = extras.filter((item) => item.code !== "delivery" && item.code !== "return_delivery")
-  const bring = (delivery && deliveryExtra ? deliveryExtra.price : 0) + (returnHome && returnExtra ? returnExtra.price : 0)
-  const canBring = (!delivery || Boolean(drop)) && (!returnHome || Boolean(returnDrop))
-  const ready = days > 0 && !busy && canBring
-  const rent = (car.price_per_day || 0) * Math.max(days, 0)
-  const extraCost = (item) => item.pricing_type === "fixed" ? item.price : item.price * Math.max(days, 0)
-  const pickedExtras = selectable.filter((item) => picked.includes(item.extra_id))
-  const servicesTotal = pickedExtras.reduce((sum, item) => sum + extraCost(item), 0)
+  const days = start && end ? daysBetween(start, end) : 0
+  const unavailable = bookingError(car, periods, start, end)
+  const services = rentalDetails(extras, picked, places, days)
+  const selectable = extras.filter((item) => !Object.hasOwn(locations, item.code))
+  const ready = days > 0 && !unavailable && !checking && !availabilityError && !loadingExtras && !extrasError && !services.error
+  const rent = car.price_per_day * days
   const blocked = periods.map((period) => ({
     start: new Date(period.start_date + "T00:00:00"),
     end: new Date(period.end_date + "T00:00:00"),
@@ -128,66 +108,19 @@ export function Car() {
     car.seats && car.seats + " мест",
   ].filter(Boolean).join(", ")
   const rating = Number(car.average_rating || 0)
-  const mapPoint = delivery && drop ? drop : office
+  const drop = places.delivery
+  const mapPoint = drop || office
 
   function toggleExtra(extraId) {
     setPicked((list) => list.includes(extraId) ? list.filter((item) => item !== extraId) : [...list, extraId])
   }
 
-  function changePlace(event) {
-    setPlace(event.target.value)
-    setDrop(null)
-    setAddressError("")
-  }
-
-  async function showPlace() {
-    const query = place.trim()
-    if (query.length < 8 || !/\d/.test(query)) {
-      setDrop(null)
-      setAddressError("Напишите улицу и номер дома")
-      return
-    }
-    try {
-      const found = await findAddress(query + ", Москва")
-      if (!inMoscow(found)) {
-        setDrop(null)
-        setAddressError("Адрес должен быть в Москве")
-        return
-      }
-      setAddressError("")
-      setDrop(found)
-    } catch {
-      setDrop(null)
-      setAddressError("Такой адрес не найден. Пишите без сокращений: Сумская 6к4")
-    }
-  }
-
-  function changeReturnPlace(event) {
-    setReturnPlace(event.target.value)
-    setReturnDrop(null)
-    setReturnAddressError("")
-  }
-
-  async function showReturnPlace() {
-    const query = returnPlace.trim()
-    if (query.length < 8 || !/\d/.test(query)) {
-      setReturnDrop(null)
-      setReturnAddressError("Напишите улицу и номер дома")
-      return
-    }
-    try {
-      const found = await findAddress(query + ", Москва")
-      if (!inMoscow(found)) {
-        setReturnDrop(null)
-        setReturnAddressError("Адрес должен быть в Москве")
-        return
-      }
-      setReturnAddressError("")
-      setReturnDrop(found)
-    } catch {
-      setReturnDrop(null)
-      setReturnAddressError("Такой адрес не найден. Пишите без сокращений: Сумская 6к4")
-    }
+  function changePlace(code, point) {
+    const item = extras.find((extra) => extra.code === code)
+    if (point && !picked.includes(item.extra_id)) setPicked([...picked, item.extra_id])
+    if (!point) setPicked(picked.filter((id) => id !== item.extra_id))
+    setPlaces({ ...places, [code]: point })
+    setPicker("")
   }
 
   async function onFavorite() {
@@ -203,25 +136,8 @@ export function Car() {
     }
   }
 
-  const query = new URLSearchParams()
-  if (ready) {
-    query.set("start", start)
-    query.set("end", end)
-  }
-  const extraIds = [...picked]
-  if (delivery && deliveryExtra) extraIds.push(deliveryExtra.extra_id)
-  if (returnHome && returnExtra) extraIds.push(returnExtra.extra_id)
-  if (extraIds.length) query.set("extras", extraIds.join(","))
-  if (delivery && ready) {
-    query.set("delivery", "1")
-    query.set("place", drop.name)
-    query.set("time", time.length === 5 ? time + ":00" : time)
-  }
-  if (returnHome && ready) {
-    query.set("return", "1")
-    query.set("returnPlace", returnDrop.name)
-    query.set("returnTime", returnTime.length === 5 ? returnTime + ":00" : returnTime)
-  }
+  const query = new URLSearchParams({ start, end })
+  if (picked.length) query.set("extras", picked.join(","))
 
   return (
     <>
@@ -231,14 +147,14 @@ export function Car() {
         <section className="car-layout">
           <div>
             <div className="car-gallery">
-              <img src={photos[photoIndex] || photos[0]} alt={carName(car)} />
+              <CarImage car={car} src={photos[photoIndex]?.url} />
               {photos.length > 1 && (
                 <>
-                  <button type="button" className="gallery-arrow prev" onClick={() => setPhotoIndex((i) => (i - 1 + photos.length) % photos.length)}>‹</button>
-                  <button type="button" className="gallery-arrow next" onClick={() => setPhotoIndex((i) => (i + 1) % photos.length)}>›</button>
+                  <button type="button" className="gallery-arrow prev" aria-label="Предыдущее фото" onClick={() => setPhoto((photoIndex - 1 + photos.length) % photos.length)}>‹</button>
+                  <button type="button" className="gallery-arrow next" aria-label="Следующее фото" onClick={() => setPhoto((photoIndex + 1) % photos.length)}>›</button>
                   <div className="gallery-dots">
                     {photos.map((_, index) => (
-                      <button type="button" key={index} className={index === photoIndex ? "on" : ""} onClick={() => setPhotoIndex(index)} />
+                      <button type="button" key={index} aria-label={"Фото " + (index + 1)} aria-pressed={index === photoIndex} className={index === photoIndex ? "on" : ""} onClick={() => setPhoto(index)} />
                     ))}
                   </div>
                 </>
@@ -260,8 +176,8 @@ export function Car() {
             <div className="car-map">
               <iframe key={mapPoint.lat + "-" + mapPoint.lon} title="Карта выдачи" src={osmMap(mapPoint)} loading="lazy" />
               <p>
-                {delivery && drop
-                  ? "Привезти к " + time + ": " + drop.name
+                {drop
+                  ? "Привезти к " + drop.time + ": " + drop.name
                   : "Забрать у офиса: " + office.address}
                 {" "}
                 <Link to="/contacts">Контакты</Link>
@@ -271,42 +187,30 @@ export function Car() {
 
           <aside className="book-card">
             <p className="book-price">{formatPrice(car.price_per_day)} <span>/ сутки</span></p>
-            <div className="where">
-              <button type="button" className={!delivery ? "on" : ""} onClick={() => setDelivery(false)}>Забрать у офиса</button>
-              <button type="button" className={delivery ? "on" : ""} onClick={() => setDelivery(true)}>Привезти ко мне</button>
-            </div>
-            <div className="where">
-              <button type="button" className={!returnHome ? "on" : ""} onClick={() => setReturnHome(false)}>Вернуть в офис</button>
-              <button type="button" className={returnHome ? "on" : ""} onClick={() => setReturnHome(true)}>Забрать у меня</button>
-            </div>
-            {delivery && (
-              <div className="bring">
-                <p className="spec">Адрес получения</p>
-                <input className={addressError ? "bad" : ""} value={place} onChange={changePlace} placeholder="Куда привезти, например Сумская 6к4" />
-                {addressError && <p className="field-error">{addressError}</p>}
-                {drop && <p className="field-ok">Нашли: {drop.name}</p>}
-                <select value={time} onChange={(event) => setTime(event.target.value)}>
-                  {deliveryTimes.map((item) => <option key={item}>{item}</option>)}
-                </select>
-                <button type="button" className="btn btn-ghost" onClick={showPlace}>Проверить адрес получения</button>
-              </div>
+            {loadingExtras && <p className="spec">Загружаем услуги…</p>}
+            {extrasError && <button className="btn btn-ghost" onClick={retry}>Загрузить услуги ещё раз</button>}
+            {Object.entries(locations).map(([code, { atOffice, atAddress }]) => {
+              if (!extras.some((item) => item.code === code)) return null
+              const point = places[code]
+              return (
+                <div key={code}>
+                  <div className="where">
+                    <button type="button" className={!point ? "on" : ""} onClick={() => changePlace(code, null)}>{atOffice}</button>
+                    <button type="button" className={point ? "on" : ""} onClick={() => setPicker(code)}>{atAddress}</button>
+                  </div>
+                  {point && <button type="button" className="place-edit" onClick={() => setPicker(code)}>
+                    {point.name} · {point.time} · Изменить
+                  </button>}
+                </div>
+              )
+            })}
+            {!drop && !places.return_delivery && <p className="spec">{office.address}. {office.hours}</p>}
+            {picker && (
+              <Suspense fallback={<p>Загружаем карту…</p>}>
+                <PlacePicker title={locations[picker].title} defaultTime={locations[picker].time} value={places[picker]}
+                  onClose={() => setPicker("")} onSave={(point) => changePlace(picker, point)} />
+              </Suspense>
             )}
-            {returnHome && (
-              <div className="bring">
-                <p className="spec">Адрес возврата</p>
-                <input className={returnAddressError ? "bad" : ""} value={returnPlace} onChange={changeReturnPlace} placeholder="Откуда забрать, например Ленина 12" />
-                {returnAddressError && <p className="field-error">{returnAddressError}</p>}
-                {returnDrop && <p className="field-ok">Нашли: {returnDrop.name}</p>}
-                <select value={returnTime} onChange={(event) => setReturnTime(event.target.value)}>
-                  {deliveryTimes.map((item) => <option key={"back-" + item}>{item}</option>)}
-                </select>
-                <button type="button" className="btn btn-ghost" onClick={showReturnPlace}>Проверить адрес возврата</button>
-              </div>
-            )}
-            {!delivery && !returnHome && (
-              <p className="spec">{office.address}. {office.hours}</p>
-            )}
-            {(delivery || returnHome)}
             <div className="calendar-wrap">
               <DatePicker
                 selected={startDate}
@@ -321,12 +225,16 @@ export function Car() {
                 inline
                 locale={ru}
                 calendarStartDay={1}
-                minDate={new Date()}
+                minDate={new Date(today + "T00:00:00")}
                 excludeDateIntervals={blocked}
               />
             </div>
-            {days > 0 && !busy && <p className="book-span">{formatDate(start)} — {formatDate(end)}, {days} дн.</p>}
-            {busy && <p className="error">В выбранный срок машина уже занята</p>}
+            {days > 0 && !unavailable && <p className="book-span">{formatDate(start)} — {formatDate(end)}, {days} дн.</p>}
+            {unavailable && <p className="error">{unavailable}</p>}
+            {availabilityError && <p className="error">Не удалось проверить даты. Обновите страницу.</p>}
+            {services.error && !loadingExtras && !extrasError && (
+              <button className="btn btn-ghost" onClick={() => { setPicked([]); setPlaces({}) }}>Сбросить выбор услуг</button>
+            )}
 
             <div className="book-extras">
               {selectable.map((item) => (
@@ -342,21 +250,17 @@ export function Car() {
 
             <div className="breakdown">
               <div><span>Аренда{ready ? ", " + days + " дн." : ""}</span><span>{ready ? formatPrice(rent) : "—"}</span></div>
-              {pickedExtras.map((item) => (
-                <div key={item.extra_id}><span>{item.name}</span><span>{ready ? formatPrice(extraCost(item)) : "—"}</span></div>
+              {services.selected.map((item) => (
+                <div key={item.extra_id}><span>{item.name}</span><span>{ready ? formatPrice(extraCost(item, days)) : "—"}</span></div>
               ))}
-              {delivery && deliveryExtra && <div><span>Доставка к {time}</span><span>{formatPrice(deliveryExtra.price)}</span></div>}
-              {returnHome && returnExtra && <div><span>Возврат к {returnTime}</span><span>{formatPrice(returnExtra.price)}</span></div>}
-              <div className="total-line"><span>Итого</span><b>{ready ? formatPrice(rent + servicesTotal + bring) : "—"}</b></div>
+              <div className="total-line"><span>Итого</span><b>{ready ? formatPrice(rent + services.total) : "—"}</b></div>
             </div>
 
-            <Link
-              className="btn full"
-              to={"/booking/" + car.car_id + (query.toString() ? "?" + query : "")}
-              style={{ pointerEvents: ready ? "auto" : "none", opacity: ready ? 1 : 0.5 }}
-            >
-              Оформить заявку
-            </Link>
+            {ready ? (
+              <Link className="btn full" to={"/booking/" + car.car_id + "?" + query} state={{ places }}>Оформить заявку</Link>
+            ) : (
+              <button type="button" className="btn full" disabled>Оформить заявку</button>
+            )}
           </aside>
         </section>
 

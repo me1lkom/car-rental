@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom"
+import { useEffect } from "react"
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { Footer } from "./components/Footer"
 import { Home } from "./pages/Home"
 import { Register } from "./pages/Register"
@@ -14,11 +15,24 @@ import { PaymentReturn } from "./pages/PaymentReturn"
 
 function ProtectedRoute({ children }) {
   const user = readUser()
-  if (!user) return <Navigate to="/login" />
+  const location = useLocation()
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search, draft: location.state }} />
   return children
 }
 
 export default function App() {
+  const navigate = useNavigate()
+
+  // Старые настройки ЮKassa возвращают в кабинет или на главную.
+  useEffect(() => {
+    const rentalId = sessionStorage.getItem("vela-payment-rental")
+    if (!rentalId) return
+    sessionStorage.removeItem("vela-payment-rental")
+    if (["/", "/account", "/payment/return"].includes(window.location.pathname)) {
+      navigate("/payment/return", { replace: true, state: { rentalId } })
+    }
+  }, [navigate])
+
   return (
     <>
       <Routes>

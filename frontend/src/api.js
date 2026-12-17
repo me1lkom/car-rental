@@ -59,7 +59,7 @@ export function carName(car) {
 
 export function carImage(car) {
   const url = car?.image_url || ""
-  if (!url || url.includes("example.com")) return "/photos/eclass.jpg"
+  if (!url || url.includes("example.com")) return "/car-placeholder.svg"
   return url
 }
 
@@ -110,6 +110,7 @@ export function saveUser(user) {
 
 export function clearUser() {
   localStorage.removeItem("vela-user")
+  sessionStorage.removeItem("vela-payment-rental")
   window.dispatchEvent(new Event("vela-user"))
 }
 

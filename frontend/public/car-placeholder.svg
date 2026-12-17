@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
+  <path fill="#efece6" d="M0 0h600v400H0z"/>
+  <g fill="none" stroke="#969684" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M241 206v-21l13-10 15-24h58l19 24 13 10v21h-14m-18 0h-54m-18 0h-14m13-31h92m-95 16h12m74 0h12"/>
+    <circle cx="264" cy="206" r="9"/><circle cx="336" cy="206" r="9"/>
+  </g>
+  <text x="300" y="252" fill="#686858" font-family="sans-serif" font-size="18" text-anchor="middle">Нет фотографии</text>
+</svg>

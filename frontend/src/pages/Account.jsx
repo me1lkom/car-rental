@@ -1,3 +1,4 @@
+import { payRental } from "../payment"
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
@@ -99,14 +100,7 @@ export function Account() {
   async function pay(rentalId) {
     setPaying(rentalId)
     try {
-      const payment = await api("/payments", "POST", { rental_id: rentalId })
-      if (payment?.status === "succeeded") {
-        toast.success("Оплата уже прошла")
-        setPaying(0)
-        return
-      }
-      if (!payment?.confirmation_url) throw new Error(payment?.status === "canceled" ? "Платёж отменён" : "Ссылка на оплату не пришла. Запущен ли сервис оплаты?")
-      window.location.href = payment.confirmation_url
+      await payRental(rentalId, navigate)
     } catch (err) {
       setPaying(0)
       toast.error(paymentError(err))
