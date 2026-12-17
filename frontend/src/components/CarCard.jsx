@@ -1,24 +1,9 @@
 import { CarImage } from "./CarImage"
-import { useState } from "react"
 import { Link } from "react-router-dom"
-import toast from "react-hot-toast"
-import { api, carName, formatPrice, readUser } from "../api"
+import { carName, formatPrice } from "../api"
 
-export function CarCard({ car, dates }) {
-  const [liked, setLiked] = useState(Boolean(car.is_favorite))
-
-  async function onHeart() {
-    if (!readUser()) {
-      window.location.href = "/login"
-      return
-    }
-    try {
-      const result = await api("/cars/favorite", "POST", { car_id: car.car_id })
-      setLiked(Boolean(result.is_favorite))
-    } catch (error) {
-      toast.error(error.message === "Too many cars in favorites" ? "В избранном уже 10 машин" : error.message)
-    }
-  }
+export function CarCard({ car, dates, favorites }) {
+  const liked = favorites.liked(car.car_id)
 
   return (
     <article className="card">
@@ -28,13 +13,16 @@ export function CarCard({ car, dates }) {
           type="button"
           className={liked ? "fav on" : "fav"}
           aria-label={liked ? "Убрать из избранного" : "В избранное"}
-          onClick={onHeart}
+          disabled={favorites.disabled}
+          aria-pressed={liked}
+          onClick={() => favorites.toggle(car)}
         >
           <Heart on={liked} />
         </button>
       </div>
       <div className="card-body">
         <h3>{carName(car)}</h3>
+        {car.reviews_count > 0 && <p className="spec">★ {Number(car.average_rating).toFixed(1)} · Отзывы ({car.reviews_count})</p>}
         <p className="spec">{car.year} · {car.body_type_name || "кузов"} · {car.seats ? car.seats + " мест" : "места"}</p>
         <div className="card-foot">
           <b>{formatPrice(car.price_per_day)} / сутки</b>

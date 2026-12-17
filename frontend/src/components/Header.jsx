@@ -2,14 +2,22 @@ import { Link } from "react-router-dom"
 import { useEffect, useState } from "react"
 import { api, canManage, clearUser } from "../api"
 
-export function Header() {
+export function Header({ onProfile, profile }) {
   const [user, setUser] = useState(null)
 
   useEffect(() => {
-    api("/auth/me")
-      .then(setUser)
-      .catch(() => setUser(null))
-  }, [])
+    if (profile) {
+      setUser(profile)
+      return
+    }
+    let active = true
+    api("/auth/me").catch(() => null).then((data) => {
+      if (!active) return
+      setUser(data)
+      onProfile?.(data)
+    })
+    return () => { active = false }
+  }, [onProfile, profile])
 
   async function logout() {
     try { await api("/auth/logout", "POST") } catch {}

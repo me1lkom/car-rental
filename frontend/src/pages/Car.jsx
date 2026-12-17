@@ -3,10 +3,12 @@ import { Link, useLocation, useParams } from "react-router-dom"
 import DatePicker from "react-datepicker"
 import { ru } from "date-fns/locale"
 import "react-datepicker/dist/react-datepicker.css"
-import toast from "react-hot-toast"
+import { useFavorites } from "../hooks/useFavorites"
+import { useList } from "../hooks/useList"
+import { ListState } from "../components/ListState"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
-import { api, carName, daysBetween, formatDate, formatPrice, readUser } from "../api"
+import { api, carName, daysBetween, formatDate, formatPrice } from "../api"
 import { rememberCar } from "../saved"
 import { office, osmMap } from "../places"
 import { CarImage } from "../components/CarImage"
@@ -40,20 +42,16 @@ function CarDetails({ id }) {
   const [startDate, setStartDate] = useState(() => draft.start ? new Date(draft.start + "T00:00:00") : null)
   const [endDate, setEndDate] = useState(() => draft.end ? new Date(draft.end + "T00:00:00") : null)
   const [photo, setPhoto] = useState(null)
-  const [favorite, setFavorite] = useState(false)
+  const favorites = useFavorites()
+  const favorite = favorites.liked(Number(id))
   const [picked, setPicked] = useState(draft.picked || [])
-  const [reviews, setReviews] = useState([])
+  const reviews = useList("/cars/" + id + "/reviews", 5)
   const [places, setPlaces] = useState(draft.places || {})
   const [picker, setPicker] = useState("")
 
   useEffect(() => {
     if (!car) return
     rememberCar(car)
-    const me = readUser()
-    setFavorite(Boolean(me?.favorite_cars?.some((item) => String(item.car_id) === String(car.car_id))))
-    api("/cars/" + id + "/reviews")
-      .then((list) => setReviews(Array.isArray(list) ? list : list?.items || []))
-      .catch(() => setReviews([]))
     api("/cars").then((list) => {
       const other = (list?.items || list || []).filter((item) => item.car_id !== car.car_id)
       const related = other.filter((item) => item.body_type_id === car.body_type_id || item.rental_class_id === car.rental_class_id)
@@ -61,10 +59,10 @@ function CarDetails({ id }) {
     }).catch(() => setSimilar([]))
   }, [car, id])
 
-  if (loading) return <><Header /><main className="page"><article className="panel"><p>Загрузка…</p></article></main></>
+  if (loading) return <><Header onProfile={favorites.setProfile} /><main className="page"><article className="panel"><p>Загрузка…</p></article></main></>
   if (error || !car) return (
     <>
-      <Header />
+      <Header onProfile={favorites.setProfile} />
       <main className="page">
         <article className="panel">
           <h1>{error || "Машина не найдена"}</h1>
@@ -108,6 +106,7 @@ function CarDetails({ id }) {
     car.seats && car.seats + " мест",
   ].filter(Boolean).join(", ")
   const rating = Number(car.average_rating || 0)
+  const count = car.reviews_count ?? reviews.total ?? 0
   const drop = places.delivery
   const mapPoint = drop || office
 
@@ -123,25 +122,12 @@ function CarDetails({ id }) {
     setPicker("")
   }
 
-  async function onFavorite() {
-    if (!readUser()) {
-      toast.error("Войдите, чтобы сохранить машину")
-      return
-    }
-    try {
-      const result = await api("/cars/favorite", "POST", { car_id: car.car_id })
-      setFavorite(Boolean(result.is_favorite))
-    } catch (error) {
-      toast.error(error.message === "Too many cars in favorites" ? "В избранном уже 10 машин" : error.message)
-    }
-  }
-
   const query = new URLSearchParams({ start, end })
   if (picked.length) query.set("extras", picked.join(","))
 
   return (
     <>
-      <Header />
+      <Header onProfile={favorites.setProfile} />
       <main className="page car-page">
         <p className="eyebrow"><Link to="/">Автопарк</Link> / {carName(car)}</p>
         <section className="car-layout">
@@ -164,9 +150,9 @@ function CarDetails({ id }) {
               <div>
                 <h1>{carName(car)}</h1>
                 <p className="spec">{car.year} · {car.license_plate}</p>
-                <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · {reviews.length} отзыва</p>
+                <p className="rating-line">{count ? <><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · Отзывы ({count})</> : "Пока нет оценок"}</p>
               </div>
-              <button type="button" className={favorite ? "fav-inline on" : "fav-inline"} onClick={onFavorite}>
+              <button type="button" className={favorite ? "fav-inline on" : "fav-inline"} disabled={favorites.disabled} aria-pressed={favorite} onClick={() => favorites.toggle(car)}>
                 {favorite ? "В избранном" : "В избранное"}
               </button>
             </div>
@@ -291,36 +277,37 @@ function CarDetails({ id }) {
         <section className="reviews">
           <div className="reviews-head">
             <h2>Отзывы</h2>
-            {reviews.length > 0 && (
-              <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · {reviews.length}</p>
+            {count > 0 && (
+              <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · {count}</p>
             )}
           </div>
-          {reviews.length === 0 ? (
+          {!reviews.loading && !reviews.error && reviews.items.length === 0 ? (
             <article className="panel">
               <h3>Отзывов пока нет</h3>
-              <p className="spec">Когда кто-то завершит аренду этой машины, отзыв появится здесь.</p>
+              <p className="spec">Здесь появятся отзывы после модерации.</p>
             </article>
           ) : (
             <div className="review-list">
-              {reviews.map((item) => (
+              {reviews.items.map((item) => (
                 <article key={item.review_id || item.published_at} className="panel review">
                   <div>
                     <b>{item.author?.name || "Гость"}</b>
                     <Stars value={item.rating} />
                   </div>
                   <p>{item.comment}</p>
-                  <span>{formatDate(item.published_at)}</span>
+                  <span>Аренда — {rentalPeriod(item.rental)} · Опубликовано {formatDate(item.published_at)}</span>
                 </article>
               ))}
             </div>
           )}
+          <ListState list={reviews} message="Не удалось загрузить отзывы" />
         </section>
 
         {similar.length > 0 && (
           <section className="similar">
             <h2>Похожие автомобили</h2>
             <div className="fleet">
-              {similar.map((item) => <CarCard key={item.car_id} car={item} />)}
+              {similar.map((item) => <CarCard key={item.car_id} car={item} favorites={favorites} />)}
             </div>
           </section>
         )}
@@ -331,4 +318,10 @@ function CarDetails({ id }) {
 
 function Stars({ value }) {
   return <span className="stars">{"★★★★★".slice(0, value)}<span>{"★★★★★".slice(value)}</span></span>
+}
+
+function rentalPeriod({ month, year, duration_days }) {
+  const date = new Date(year, month - 1).toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
+  const forms = { one: "день", few: "дня", many: "дней" }
+  return date + ", " + duration_days + " " + forms[new Intl.PluralRules("ru").select(duration_days)]
 }

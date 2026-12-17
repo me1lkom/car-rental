@@ -1,3 +1,5 @@
+import { loadCars } from "../catalog"
+import { useFavorites } from "../hooks/useFavorites"
 import { useEffect, useRef, useState } from "react"
 import { Header } from "../components/Header"
 import { CarCard } from "../components/CarCard"
@@ -59,6 +61,8 @@ function SortMenu({ value, onChange }) {
 }
 
 export function Home() {
+  const favorites = useFavorites()
+  const [visible, setVisible] = useState(20)
   const [cars, setCars] = useState([])
   const [attrs, setAttrs] = useState(null)
   const [filter, setFilter] = useState({ rental_class_id: "", body_type_id: "", brand: "" })
@@ -79,10 +83,11 @@ export function Home() {
       if (value) query.set(key, value)
     })
     let active = true
-    api(query.toString() ? "/cars?" + query : "/cars")
+    loadCars(query)
       .then((data) => {
         if (!active) return
-        setCars(data?.items || [])
+        setCars(data)
+        setVisible(20)
         setLoading(false)
       })
       .catch(() => {
@@ -111,7 +116,7 @@ export function Home() {
 
   return (
     <>
-      <Header />
+      <Header onProfile={favorites.setProfile} />
       <main className="page">
         <section className="hero-pick">
           <img src="/photos/eclass.jpg" alt="" />
@@ -245,8 +250,11 @@ export function Home() {
               )}
               {!loading && !error && (
                 <section id="fleet" className="fleet">
-                  {sorted.map((car) => <CarCard key={car.car_id} car={car} dates={appliedDates} />)}
+                  {sorted.slice(0, visible).map((car) => <CarCard key={car.car_id} car={car} dates={appliedDates} favorites={favorites} />)}
                 </section>
+              )}
+              {!loading && visible < sorted.length && (
+                <button className="btn btn-ghost" onClick={() => setVisible(visible + 20)}>Показать ещё ({visible} из {sorted.length})</button>
               )}
             </div>
           </div>
