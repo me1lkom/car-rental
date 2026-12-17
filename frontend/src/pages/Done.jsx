@@ -18,7 +18,7 @@ export function Done() {
       <Header />
       <main className="page">
         <p className="eyebrow">Заявка создана</p>
-        <h1>VELA-{rental.rental_id}</h1>
+        <h1>Заявка-{rental.rental_id}</h1>
         <article className="panel">
           <h2>{carName(car)}</h2>
           <p>{formatDate(rental.start_date)} — {formatDate(rental.end_date)}</p>

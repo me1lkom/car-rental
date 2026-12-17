@@ -37,6 +37,9 @@ export function Car() {
   const [place, setPlace] = useState("")
   const [drop, setDrop] = useState(null)
   const [addressError, setAddressError] = useState("")
+  const [returnPlace, setReturnPlace] = useState("")
+  const [returnDrop, setReturnDrop] = useState(null)
+  const [returnAddressError, setReturnAddressError] = useState("")
   const [time, setTime] = useState("10:00")
 
   useEffect(() => {
@@ -96,7 +99,7 @@ export function Car() {
   const returnExtra = extras.find((item) => item.code === "return_delivery")
   const selectable = extras.filter((item) => item.code !== "delivery" && item.code !== "return_delivery")
   const bring = (delivery && deliveryExtra ? deliveryExtra.price : 0) + (returnHome && returnExtra ? returnExtra.price : 0)
-  const canBring = (!delivery && !returnHome) || Boolean(drop)
+  const canBring = (!delivery || Boolean(drop)) && (!returnHome || Boolean(returnDrop))
   const ready = days > 0 && !busy && canBring
   const rent = (car.price_per_day || 0) * Math.max(days, 0)
   const extraCost = (item) => item.pricing_type === "fixed" ? item.price : item.price * Math.max(days, 0)
@@ -159,6 +162,34 @@ export function Car() {
     }
   }
 
+  function changeReturnPlace(event) {
+    setReturnPlace(event.target.value)
+    setReturnDrop(null)
+    setReturnAddressError("")
+  }
+
+  async function showReturnPlace() {
+    const query = returnPlace.trim()
+    if (query.length < 8 || !/\d/.test(query)) {
+      setReturnDrop(null)
+      setReturnAddressError("Напишите улицу и номер дома")
+      return
+    }
+    try {
+      const found = await findAddress(query + ", Москва")
+      if (!inMoscow(found)) {
+        setReturnDrop(null)
+        setReturnAddressError("Адрес должен быть в Москве")
+        return
+      }
+      setReturnAddressError("")
+      setReturnDrop(found)
+    } catch {
+      setReturnDrop(null)
+      setReturnAddressError("Такой адрес не найден. Пишите без сокращений: Сумская 6к4")
+    }
+  }
+
   async function onFavorite() {
     if (!readUser()) {
       toast.error("Войдите, чтобы сохранить машину")
@@ -188,7 +219,7 @@ export function Car() {
   }
   if (returnHome && ready) {
     query.set("return", "1")
-    query.set("returnPlace", drop.name)
+    query.set("returnPlace", returnDrop.name)
     query.set("returnTime", returnTime.length === 5 ? returnTime + ":00" : returnTime)
   }
 
@@ -248,28 +279,34 @@ export function Car() {
               <button type="button" className={!returnHome ? "on" : ""} onClick={() => setReturnHome(false)}>Вернуть в офис</button>
               <button type="button" className={returnHome ? "on" : ""} onClick={() => setReturnHome(true)}>Забрать у меня</button>
             </div>
-            {(delivery || returnHome) ? (
+            {delivery && (
               <div className="bring">
-                <input className={addressError ? "bad" : ""} value={place} onChange={changePlace} placeholder="Улица и дом, например Сумская 6к4" />
-                <p className="spec">Пишите без сокращений: «Сумская 6к4». Варианты вроде «дбк» поиск не находит.</p>
+                <p className="spec">Адрес получения</p>
+                <input className={addressError ? "bad" : ""} value={place} onChange={changePlace} placeholder="Куда привезти, например Сумская 6к4" />
                 {addressError && <p className="field-error">{addressError}</p>}
                 {drop && <p className="field-ok">Нашли: {drop.name}</p>}
-                {delivery && (
-                  <select value={time} onChange={(event) => setTime(event.target.value)}>
-                    {deliveryTimes.map((item) => <option key={item}>{item}</option>)}
-                  </select>
-                )}
-                {returnHome && (
-                  <select value={returnTime} onChange={(event) => setReturnTime(event.target.value)}>
-                    {deliveryTimes.map((item) => <option key={"back-" + item}>{item}</option>)}
-                  </select>
-                )}
-                <button type="button" className="btn btn-ghost" onClick={showPlace}>Проверить адрес</button>
-                <p className="spec">Кнопка ищет улицу и дом и проверяет, что точка в Москве. Пока адрес не найден, заявку отправить нельзя.</p>
+                <select value={time} onChange={(event) => setTime(event.target.value)}>
+                  {deliveryTimes.map((item) => <option key={item}>{item}</option>)}
+                </select>
+                <button type="button" className="btn btn-ghost" onClick={showPlace}>Проверить адрес получения</button>
               </div>
-            ) : (
+            )}
+            {returnHome && (
+              <div className="bring">
+                <p className="spec">Адрес возврата</p>
+                <input className={returnAddressError ? "bad" : ""} value={returnPlace} onChange={changeReturnPlace} placeholder="Откуда забрать, например Ленина 12" />
+                {returnAddressError && <p className="field-error">{returnAddressError}</p>}
+                {returnDrop && <p className="field-ok">Нашли: {returnDrop.name}</p>}
+                <select value={returnTime} onChange={(event) => setReturnTime(event.target.value)}>
+                  {deliveryTimes.map((item) => <option key={"back-" + item}>{item}</option>)}
+                </select>
+                <button type="button" className="btn btn-ghost" onClick={showReturnPlace}>Проверить адрес возврата</button>
+              </div>
+            )}
+            {!delivery && !returnHome && (
               <p className="spec">{office.address}. {office.hours}</p>
             )}
+            {(delivery || returnHome)}
             <div className="calendar-wrap">
               <DatePicker
                 selected={startDate}
@@ -350,21 +387,29 @@ export function Car() {
         <section className="reviews">
           <div className="reviews-head">
             <h2>Отзывы</h2>
-            <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)}</p>
+            {reviews.length > 0 && (
+              <p className="rating-line"><Stars value={Math.round(rating)} /> {rating.toFixed(1)} · {reviews.length}</p>
+            )}
           </div>
-          <div className="review-list">
-            {reviews.map((item) => (
-              <article key={item.review_id || item.published_at} className="panel review">
-                <div>
-                  <b>{item.author?.name || "Гость"}</b>
-                  <Stars value={item.rating} />
-                </div>
-                <p>{item.comment}</p>
-                <span>{formatDate(item.published_at)}</span>
-              </article>
-            ))}
-          </div>
-          <p className="spec">Отзыв оставляется в кабинете, у завершённой заявки.</p>
+          {reviews.length === 0 ? (
+            <article className="panel">
+              <h3>Отзывов пока нет</h3>
+              <p className="spec">Когда кто-то завершит аренду этой машины, отзыв появится здесь.</p>
+            </article>
+          ) : (
+            <div className="review-list">
+              {reviews.map((item) => (
+                <article key={item.review_id || item.published_at} className="panel review">
+                  <div>
+                    <b>{item.author?.name || "Гость"}</b>
+                    <Stars value={item.rating} />
+                  </div>
+                  <p>{item.comment}</p>
+                  <span>{formatDate(item.published_at)}</span>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         {similar.length > 0 && (

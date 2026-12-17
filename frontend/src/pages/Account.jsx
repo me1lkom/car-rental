@@ -4,25 +4,13 @@ import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
 import { api, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
-import { clearHistory, getDocuments, getHistory, saveDocument, shrinkImage } from "../saved"
+import { clearHistory, getHistory } from "../saved"
 
 const menu = [
   ["profile", "Мой профиль"],
-  ["documents", "Проверка документов"],
   ["orders", "Заявки"],
   ["favorites", "Избранное"],
   ["history", "История просмотров"],
-]
-
-const docs = [
-  ["passport", "Паспорт", [
-    ["passport1", "Первый разворот", "ФИО и место выдачи"],
-    ["passport2", "Второй разворот", "Прописка"],
-  ]],
-  ["license", "Водительское удостоверение", [
-    ["license1", "Первая сторона", "Личные данные"],
-    ["license2", "Вторая сторона", "Категории"],
-  ]],
 ]
 
 function holdExpired(order) {
@@ -62,14 +50,12 @@ export function Account() {
   const [loading, setLoading] = useState(true)
   const [favorites, setFavorites] = useState([])
   const [history, setHistory] = useState([])
-  const [documents, setDocuments] = useState({})
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ name: "", surname: "", phone: "" })
   const [paying, setPaying] = useState(0)
 
   function loadSaved() {
     setHistory(getHistory())
-    setDocuments(getDocuments())
   }
 
   function applyProfile(profile) {
@@ -84,8 +70,19 @@ export function Account() {
       .then(applyProfile)
       .catch(() => navigate("/login"))
       .finally(() => setLoading(false))
-    api("/rentals/my")
-      .then((data) => setOrders(Array.isArray(data) ? data : data?.items || []))
+    Promise.all([
+      api("/rentals/my"),
+      api("/cars").catch(() => ({ items: [] })),
+    ])
+      .then(([rentalsData, carsData]) => {
+        const list = Array.isArray(rentalsData) ? rentalsData : rentalsData?.items || []
+        const cars = carsData?.items || carsData || []
+        const byId = Object.fromEntries(cars.map((car) => [String(car.car_id), car]))
+        setOrders(list.map((order) => {
+          const full = byId[String(order.car?.car_id)]
+          return full ? { ...order, car: { ...order.car, ...full } } : order
+        }))
+      })
       .catch(() => setOrdersError("Не удалось загрузить заявки"))
     loadSaved()
     window.addEventListener("vela-saved", loadSaved)
@@ -146,19 +143,6 @@ export function Account() {
     }
   }
 
-  async function onDocument(key, event) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
-    try {
-      const image = await shrinkImage(file)
-      saveDocument(key, image)
-      setDocuments((current) => ({ ...current, [key]: image }))
-    } catch {
-      toast.error("Не удалось прочитать фото")
-    }
-  }
-
   const statuses = [
     ["all", "Все"],
     ["pending_payment", "Ожидает предоплаты"],
@@ -171,7 +155,6 @@ export function Account() {
     ["rejected", "Отклонена"],
   ]
   const visibleOrders = status === "all" ? orders : orders.filter((order) => order.status_code === status)
-  const uploaded = ["passport1", "passport2", "license1", "license2"].filter((key) => documents[key]).length
 
   return (
     <PageState loading={loading} error="">
@@ -219,30 +202,6 @@ export function Account() {
                 </>
               )}
 
-              {tab === "documents" && (
-                <>
-                  <h1>Личные документы</h1>
-                  <p className="lead">Нужны паспорт и водительское удостоверение. Нажмите на карточку и выберите фото.</p>
-                  <p className={uploaded === 4 ? "doc-banner ok" : "doc-banner"}>
-                    {uploaded === 4 ? "Все документы загружены" : "Загружено " + uploaded + " из 4"}
-                  </p>
-                  {docs.map(([id, title, slots]) => (
-                    <div key={id} className="field-block">
-                      <h2>{title}</h2>
-                      <div className="doc-grid">
-                        {slots.map(([key, label, hint]) => (
-                          <label key={key} className="doc-slot">
-                            {documents[key] ? <img src={documents[key]} alt="" /> : <span>{hint}</span>}
-                            <b>{label}{documents[key] ? " ✓" : ""}</b>
-                            <input type="file" accept="image/*" hidden onChange={(event) => onDocument(key, event)} />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-
               {tab === "orders" && (
                 <>
                   <p className="account-kicker">Аренда</p>
@@ -267,7 +226,7 @@ export function Account() {
                       <article key={order.rental_id} className="saved-row">
                         <img src={carImage(order.car)} alt={carName(order.car)} />
                         <div>
-                          <p className="tag">VELA-{order.rental_id}</p>
+                          <p className="tag">Заявка-{order.rental_id}</p>
                           <h3>{carName(order.car)}</h3>
                           <p>{formatDate(order.start_date)} — {formatDate(order.end_date)}</p>
                           <p className="spec">{orderLabel(order)}</p>
@@ -317,7 +276,7 @@ export function Account() {
                       <p className="account-kicker">Недавние</p>
                       <h1>История просмотров</h1>
                     </div>
-                    {history.length > 0 && <button type="button" className="btn btn-ghost" onClick={clearHistory}>Очистить</button>}
+                    {history.length > 0 && <button type="button" className="btn btn-ghost" onClick={() => { clearHistory(); setHistory([]) }}>Очистить</button>}
                   </div>
                   {history.length === 0 ? (
                     <div className="empty-center">

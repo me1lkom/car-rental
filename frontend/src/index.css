@@ -1821,3 +1821,14 @@ button.btn.btn-ghost:hover {
     height: 180px;
   }
 }
+
+.admin-toolbar {
+  margin: 4px 0 28px;
+}
+
+.admin-car .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
