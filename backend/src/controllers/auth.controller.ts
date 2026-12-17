@@ -1,3 +1,4 @@
+import { canUseRentalDemo } from '../utils/rental-demo.js';
 import type { Request, Response } from "express";
 import { login as loginService, refreshToken as refreshTokenService, logout as logoutService } from '../services/auth.service.js';
 import { getUserById as getUserByIdService } from '../services/users.service.js';
@@ -41,7 +42,7 @@ export async function returnMe(req: Request, res: Response) {
         return sendError(res, 404, 'User not found');
     }
 
-    res.status(200).json(user);
+    res.status(200).json({ ...user, can_use_rental_demo: canUseRentalDemo(req.user.role) });
 }
 
 export async function refreshToken(req: Request, res: Response) {
