@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
-import { api, canManage, carName, formatDate, formatPrice, rentalStatus } from "../api"
+import { api, canManage, carImage, carName, formatDate, formatPrice, rentalStatus, statusLabel } from "../api"
 
 const emptyCar = {
   license_plate: "", brand: "", model: "", year: 2024, image_url: "", description: "",
@@ -125,15 +125,19 @@ export function Admin() {
               <label>Описание<input name="description" value={form.description} onChange={update} /></label>
               <button className="btn">Сохранить</button>
             </form>
-            <div className="list">
+            <div className="admin-grid">
               {cars.map((car) => (
-                <article key={car.car_id} className="panel row">
+                <article key={car.car_id} className="panel admin-car">
+                  <img src={carImage(car)} alt={carName(car)} />
                   <div>
                     <h3>{carName(car)}</h3>
-                    <p className="spec">{formatPrice(car.price_per_day)} · {car.rental_class_name}</p>
+                    <p className="spec">{car.license_plate} · {car.year} · {car.rental_class_name}</p>
+                    <p>{formatPrice(car.price_per_day)} / сутки · {statusLabel(car.status)}</p>
+                    <div className="hero-actions">
+                      <button className="btn btn-ghost" type="button" onClick={() => setCarStatus(car, "available")}>Свободна</button>
+                      <button className="btn btn-ghost" type="button" onClick={() => setCarStatus(car, "unavailable")}>Занята</button>
+                    </div>
                   </div>
-                  <button className="btn btn-ghost" onClick={() => setCarStatus(car, "available")}>Свободна</button>
-                  <button className="btn btn-ghost" onClick={() => setCarStatus(car, "unavailable")}>Занята</button>
                 </article>
               ))}
             </div>

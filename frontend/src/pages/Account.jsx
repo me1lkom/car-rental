@@ -4,7 +4,7 @@ import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
 import { api, carImage, carName, clearUser, formatDate, formatPrice, rentalStatus, saveUser, translateError } from "../api"
-import { clearHistory, getDocuments, getFavorites, getHistory, getProfile, removeFavorite, saveDocument, saveProfile, shrinkImage } from "../saved"
+import { clearHistory, getDocuments, getHistory, saveDocument, shrinkImage } from "../saved"
 
 const menu = [
   ["profile", "Мой профиль"],
@@ -57,7 +57,7 @@ export function Account() {
   const [user, setUser] = useState(null)
   const [orders, setOrders] = useState([])
   const [tab, setTab] = useState("profile")
-  const [status, setStatus] = useState("Все")
+  const [status, setStatus] = useState("all")
   const [ordersError, setOrdersError] = useState("")
   const [loading, setLoading] = useState(true)
   const [favorites, setFavorites] = useState([])
@@ -68,20 +68,20 @@ export function Account() {
   const [paying, setPaying] = useState(0)
 
   function loadSaved() {
-    setFavorites(getFavorites())
     setHistory(getHistory())
     setDocuments(getDocuments())
   }
 
+  function applyProfile(profile) {
+    saveUser(profile)
+    setUser(profile)
+    setDraft({ name: profile.name || "", surname: profile.surname || "", phone: profile.phone || "" })
+    setFavorites(profile.favorite_cars || [])
+  }
+
   useEffect(() => {
     api("/auth/me")
-      .then((profile) => {
-        const local = getProfile()
-        const next = { ...profile, ...local, email: profile.email }
-        saveUser(next)
-        setUser(next)
-        setDraft({ name: next.name || "", surname: next.surname || "", phone: next.phone || "" })
-      })
+      .then(applyProfile)
       .catch(() => navigate("/login"))
       .finally(() => setLoading(false))
     api("/rentals/my")
@@ -103,7 +103,12 @@ export function Account() {
     setPaying(rentalId)
     try {
       const payment = await api("/payments", "POST", { rental_id: rentalId })
-      if (!payment?.confirmation_url) throw new Error("Ссылка на оплату не пришла")
+      if (payment?.status === "succeeded") {
+        toast.success("Оплата уже прошла")
+        setPaying(0)
+        return
+      }
+      if (!payment?.confirmation_url) throw new Error(payment?.status === "canceled" ? "Платёж отменён" : "Ссылка на оплату не пришла. Запущен ли сервис оплаты?")
       window.location.href = payment.confirmation_url
     } catch (err) {
       setPaying(0)
@@ -111,28 +116,34 @@ export function Account() {
     }
   }
 
-  async function onAvatar(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
+  function cancelEdit() {
+    setDraft({
+      name: user?.name || "",
+      surname: user?.surname || "",
+      phone: user?.phone || "",
+    })
+    setEditing(false)
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault()
     try {
-      const avatar = await shrinkImage(file, 240)
-      saveProfile({ avatar })
-      setUser((current) => ({ ...current, avatar }))
-      toast("Фото обновлено")
-    } catch {
-      toast.error("Не удалось прочитать фото")
+      await api("/users/" + user.user_id, "PATCH", draft)
+      applyProfile({ ...user, ...draft })
+      setEditing(false)
+      toast("Профиль сохранён")
+    } catch (error) {
+      toast.error(translateError(error.message))
     }
   }
 
-  function saveEdit(event) {
-    event.preventDefault()
-    const saved = saveProfile(draft)
-    const next = { ...user, ...saved, email: user.email }
-    saveUser(next)
-    setUser(next)
-    setEditing(false)
-    toast("Профиль сохранён")
+  async function dropFavorite(carId) {
+    try {
+      await api("/cars/favorite", "POST", { car_id: carId })
+      setFavorites((list) => list.filter((car) => String(car.car_id) !== String(carId)))
+    } catch (error) {
+      toast.error(translateError(error.message))
+    }
   }
 
   async function onDocument(key, event) {
@@ -148,8 +159,18 @@ export function Account() {
     }
   }
 
-  const statuses = ["Все", ...new Set(orders.map((order) => orderLabel(order)))]
-  const visibleOrders = status === "Все" ? orders : orders.filter((order) => orderLabel(order) === status)
+  const statuses = [
+    ["all", "Все"],
+    ["pending_payment", "Ожидает предоплаты"],
+    ["payment_in_progress", "Оплата"],
+    ["pending", "На рассмотрении"],
+    ["confirmed", "Подтверждена"],
+    ["active", "Активна"],
+    ["completed", "Завершена"],
+    ["cancelled", "Отменена"],
+    ["rejected", "Отклонена"],
+  ]
+  const visibleOrders = status === "all" ? orders : orders.filter((order) => order.status_code === status)
   const uploaded = ["passport1", "passport2", "license1", "license2"].filter((key) => documents[key]).length
 
   return (
@@ -173,13 +194,7 @@ export function Account() {
                   <p className="account-kicker">Ваш профиль</p>
                   <h1>Базовые настройки</h1>
                   <div className="profile-head">
-                    <div className="avatar-lg">
-                      {user.avatar ? <img src={user.avatar} alt="" /> : (user.name || "?").slice(0, 1)}
-                    </div>
-                    <label className="photo-btn">
-                      {user.avatar ? "Изменить фотографию" : "Добавить фотографию"}
-                      <input type="file" accept="image/*" hidden onChange={onAvatar} />
-                    </label>
+                    <div className="avatar-lg">{(user.name || "?").slice(0, 1)}</div>
                   </div>
                   <form onSubmit={saveEdit}>
                     <div className="field-block">
@@ -195,7 +210,7 @@ export function Account() {
                     {editing ? (
                       <div className="edit-actions">
                         <button className="btn" type="submit">Сохранить</button>
-                        <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>Отмена</button>
+                        <button className="btn btn-ghost" type="button" onClick={cancelEdit}>Отмена</button>
                       </div>
                     ) : (
                       <button className="btn" type="button" onClick={() => setEditing(true)}>Редактировать</button>
@@ -233,15 +248,13 @@ export function Account() {
                   <p className="account-kicker">Аренда</p>
                   <h1>Мои заявки</h1>
                   {ordersError && <p className="error">{ordersError}</p>}
-                  {!ordersError && orders.length > 0 && (
-                    <div className="status-filters">
-                      {statuses.map((item) => (
-                        <button key={item} type="button" className={status === item ? "on" : ""} onClick={() => setStatus(item)}>
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="status-filters">
+                    {statuses.map(([code, label]) => (
+                      <button key={code} type="button" className={status === code ? "on" : ""} onClick={() => setStatus(code)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   {!ordersError && visibleOrders.length === 0 && (
                     <div className="empty-center">
                       <h2>Пока у вас нет заявок</h2>
@@ -261,6 +274,10 @@ export function Account() {
                           {order.status_code === "pending_payment" && holdExpired(order) && (
                             <p className="spec">15 минут прошли, машина снова свободна. Заявка в списке останется, пока сервер её не отменит.</p>
                           )}
+                          {(order.can_review || order.status_code === "completed") && !order.review && (
+                            <ReviewBox rentalId={order.rental_id} />
+                          )}
+                          {order.review && <p className="field-ok">Отзыв отправлен</p>}
                         </div>
                         <div className="saved-actions">
                           <b>{formatPrice(order.total_price)}</b>
@@ -288,7 +305,7 @@ export function Account() {
                       <Link className="btn" to="/">В каталог</Link>
                     </div>
                   ) : (
-                    <SavedCars items={favorites} onRemove={removeFavorite} />
+                    <SavedCars items={favorites} onRemove={dropFavorite} />
                   )}
                 </>
               )}
@@ -321,6 +338,41 @@ export function Account() {
   )
 }
 
+function ReviewBox({ rentalId }) {
+  const [score, setScore] = useState(5)
+  const [text, setText] = useState("")
+  const [sent, setSent] = useState(false)
+
+  async function send(event) {
+    event.preventDefault()
+    if (Array.from(text.trim()).length < 10) {
+      toast.error("Напишите хотя бы 10 символов")
+      return
+    }
+    try {
+      await api("/reviews", "POST", { rental_id: rentalId, rating: score, comment: text.trim() })
+      setSent(true)
+      toast.success("Отзыв отправлен на модерацию")
+    } catch (error) {
+      toast.error(translateError(error.message))
+    }
+  }
+
+  if (sent) return <p className="field-ok">Отзыв отправлен. На карточке он появится после публикации.</p>
+  return (
+    <form className="review-form" onSubmit={send}>
+      <p className="spec">Оставить отзыв</p>
+      <div className="score-pick">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button type="button" key={value} className={value <= score ? "on" : ""} onClick={() => setScore(value)}>★</button>
+        ))}
+      </div>
+      <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Как прошла аренда" />
+      <button className="btn" type="submit">Отправить</button>
+    </form>
+  )
+}
+
 function ProfileField({ label, name, value, editing, onChange }) {
   return (
     <label className="field">
@@ -342,8 +394,8 @@ function SavedCars({ items, onRemove }) {
           <img src={carImage(car)} alt={carName(car)} />
           <div>
             <h3>{carName(car)}</h3>
-            <p className="spec">{[car.year, car.body_type_name].filter(Boolean).join(" · ")}</p>
-            <b>{formatPrice(car.price_per_day)} / сутки</b>
+            <p className="spec">{[car.year, car.license_plate, car.body_type_name].filter(Boolean).join(" · ")}</p>
+            {car.price_per_day ? <b>{formatPrice(car.price_per_day)} / сутки</b> : null}
           </div>
           <div className="saved-actions">
             <Link className="btn" to={"/cars/" + car.car_id}>Открыть</Link>

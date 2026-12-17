@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
@@ -11,6 +11,10 @@ function paymentError(err) {
   const text = {
     "Internal server error": "Оплата на сервере не настроена",
     "Payment service unavailable": "Сервис оплаты не запущен",
+    "Payment service timeout": "Сервис оплаты не ответил",
+    "Invalid payment response": "Сервис оплаты ответил с ошибкой",
+    "Failed to create payment": "Не удалось создать платёж",
+    "Payment requires manual review": "Платёж нужно сверить вручную",
     "Payment service invalid response": "Сервис оплаты ответил с ошибкой",
     "Payment unavailable": "Оплата сейчас недоступна",
     "Payment not found": "Платёж не найден",
@@ -30,14 +34,25 @@ export function Booking() {
   const [sending, setSending] = useState(false)
   const [payError, setPayError] = useState("")
   const [rentalId, setRentalId] = useState(null)
+  const [extras, setExtras] = useState([])
   const start = params.get("start") || ""
   const end = params.get("end") || ""
   const delivery = params.get("delivery") === "1"
+  const returnHome = params.get("return") === "1"
   const place = params.get("place") || ""
   const time = params.get("time") || ""
+  const returnPlace = params.get("returnPlace") || ""
+  const returnTime = params.get("returnTime") || ""
+  const extraIds = (params.get("extras") || "").split(",").filter(Boolean).map(Number)
   const user = JSON.parse(localStorage.getItem("vela-user") || "null")
   const days = start && end ? daysBetween(start, end) : 0
   const where = delivery && place ? place + (time ? ", к " + time : "") : office
+  const back = returnHome && returnPlace ? returnPlace + (returnTime ? ", к " + returnTime : "") : office
+  const chosen = extras.filter((item) => extraIds.includes(item.extra_id))
+
+  useEffect(() => {
+    api("/extras").then((list) => setExtras(Array.isArray(list) ? list : [])).catch(() => setExtras([]))
+  }, [])
 
   async function onSubmit(event) {
     event.preventDefault()
@@ -47,11 +62,21 @@ export function Booking() {
     let currentId = rentalId
     if (!currentId) {
       try {
-        const rental = await api("/rentals", "POST", {
+        const body = {
           car_id: Number(car.car_id),
           start_date: start,
           end_date: end,
-        })
+        }
+        if (extraIds.length) body.extras = extraIds
+        if (delivery && place) {
+          body.delivery_address = place
+          body.delivery_time = time || "10:00:00"
+        }
+        if (returnHome && returnPlace) {
+          body.return_address = returnPlace
+          body.return_time = returnTime || "19:00:00"
+        }
+        const rental = await api("/rentals", "POST", body)
         currentId = rental.rental_id
         setRentalId(currentId)
       } catch (err) {
@@ -62,8 +87,15 @@ export function Booking() {
     }
     try {
       const payment = await api("/payments", "POST", { rental_id: currentId })
-      if (!payment?.confirmation_url) throw new Error("Ссылка на оплату не пришла")
-      window.location.href = payment.confirmation_url
+      if (payment?.confirmation_url) {
+        window.location.href = payment.confirmation_url
+        return
+      }
+      if (payment?.status === "succeeded") {
+        window.location.href = "/payment/return"
+        return
+      }
+      throw new Error("Ссылка ЮKassa не пришла. Проверьте, что сервис оплаты запущен")
     } catch (err) {
       setSending(false)
       setPayError("Заявка VELA-" + currentId + " создана, но страница оплаты не открылась: " + paymentError(err))
@@ -106,13 +138,17 @@ export function Booking() {
                     <div><dt>Получение</dt><dd>{formatDate(start)}</dd></div>
                     <div><dt>Возврат</dt><dd>{formatDate(end)}</dd></div>
                     <div><dt>Срок</dt><dd>{days} сут.</dd></div>
-                    <div><dt>Место</dt><dd>{where}</dd></div>
+                    <div><dt>Место получения</dt><dd>{where}</dd></div>
+                    <div><dt>Место возврата</dt><dd>{back}</dd></div>
                     <div><dt>Водитель</dt><dd>{[user?.name, user?.surname].filter(Boolean).join(" ") || "Не указан"}</dd></div>
                     <div><dt>Телефон</dt><dd>{user?.phone || "Не указан"}</dd></div>
+                    {chosen.map((item) => (
+                      <div key={item.extra_id}><dt>{item.name}</dt><dd>{formatPrice(item.price)}{item.pricing_type === "per_day" ? " / сутки" : ""}</dd></div>
+                    ))}
                     <div><dt>Аренда</dt><dd>{formatPrice((car.price_per_day || 0) * days)}</dd></div>
                     <div className="confirm-total"><dt>К оплате</dt><dd>{formatPrice((car.price_per_day || 0) * days)}</dd></div>
                   </dl>
-                  <p className="spec">Сумму ещё раз посчитает сервер. После оплаты заявка держит машину 15 минут. На выдаче нужны паспорт и права.</p>
+                  <p className="spec">Сумму считает сервер. Кнопка открывает оплату ЮKassa. Если ссылка не пришла, сервис оплаты не запущен.</p>
                   {payError && <p className="error">{payError}</p>}
                   <button className="btn" disabled={sending}>{sending ? "Открываем оплату…" : rentalId ? "Повторить оплату" : "Подтвердить и оплатить"}</button>
                   <p><Link to={"/cars/" + car.car_id}>Изменить даты</Link></p>

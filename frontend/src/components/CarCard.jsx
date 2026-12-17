@@ -1,10 +1,23 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { carImage, carName, formatPrice } from "../api"
-import { isFavorite, toggleFavorite } from "../saved"
+import toast from "react-hot-toast"
+import { api, carImage, carName, formatPrice, readUser } from "../api"
 
 export function CarCard({ car }) {
-  const [liked, setLiked] = useState(() => isFavorite(car.car_id))
+  const [liked, setLiked] = useState(Boolean(car.is_favorite))
+
+  async function onHeart() {
+    if (!readUser()) {
+      window.location.href = "/login"
+      return
+    }
+    try {
+      const result = await api("/cars/favorite", "POST", { car_id: car.car_id })
+      setLiked(Boolean(result.is_favorite))
+    } catch (error) {
+      toast.error(error.message === "Too many cars in favorites" ? "В избранном уже 10 машин" : error.message)
+    }
+  }
 
   return (
     <article className="card">
@@ -14,7 +27,7 @@ export function CarCard({ car }) {
           type="button"
           className={liked ? "fav on" : "fav"}
           aria-label={liked ? "Убрать из избранного" : "В избранное"}
-          onClick={() => setLiked(toggleFavorite(car))}
+          onClick={onHeart}
         >
           <Heart on={liked} />
         </button>

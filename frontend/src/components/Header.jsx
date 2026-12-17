@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom"
 import { useEffect, useState } from "react"
-import { api, clearUser } from "../api"
-import { Contacts } from "../pages/Contacts"
+import { api, canManage, clearUser } from "../api"
 
 export function Header() {
   const [user, setUser] = useState(null)
@@ -27,13 +26,12 @@ export function Header() {
             <Link to="/">Автопарк</Link>
             <Link to="/contacts">Контакты</Link>
             {user && <Link to="/account">Кабинет</Link>}
+            {canManage(user) && <Link to="/admin">Админ</Link>}
           </nav>
         </div>
 
         <div className="header-right">
           <a href="tel:+74951234567">+7 495 123-45-67</a>
-
-          
 
           {user ? (
             <Link to="/account" className="user-name">{user.name}</Link>
