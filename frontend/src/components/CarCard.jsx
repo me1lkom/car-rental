@@ -1,9 +1,10 @@
+import { CarImage } from "./CarImage"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import toast from "react-hot-toast"
-import { api, carImage, carName, formatPrice, readUser } from "../api"
+import { api, carName, formatPrice, readUser } from "../api"
 
-export function CarCard({ car }) {
+export function CarCard({ car, dates }) {
   const [liked, setLiked] = useState(Boolean(car.is_favorite))
 
   async function onHeart() {
@@ -22,7 +23,7 @@ export function CarCard({ car }) {
   return (
     <article className="card">
       <div className="photo">
-        <img src={carImage(car)} alt={carName(car)} />
+        <CarImage car={car} />
         <button
           type="button"
           className={liked ? "fav on" : "fav"}
@@ -37,7 +38,7 @@ export function CarCard({ car }) {
         <p className="spec">{car.year} · {car.body_type_name || "кузов"} · {car.seats ? car.seats + " мест" : "места"}</p>
         <div className="card-foot">
           <b>{formatPrice(car.price_per_day)} / сутки</b>
-          <Link className="btn" to={"/cars/" + car.car_id}>Подробнее</Link>
+          <Link className="btn" to={"/cars/" + car.car_id} state={dates}>Подробнее</Link>
         </div>
       </div>
     </article>

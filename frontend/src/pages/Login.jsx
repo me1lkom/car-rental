@@ -1,10 +1,11 @@
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 import { Header } from "../components/Header"
 import { api, saveUser } from "../api"
 
 export function Login() {
   const navigate = useNavigate()
+  const { state } = useLocation()
 
   async function onSubmit(event) {
     event.preventDefault()
@@ -13,7 +14,7 @@ export function Login() {
       const user = await api("/auth/login", "POST", data)
       saveUser(user)
       toast.success("Вход выполнен")
-      navigate("/account")
+      navigate(state?.from || "/account", { replace: true, state: state?.draft })
     } catch (error) {
       toast.error(error.message)
     }
@@ -30,7 +31,7 @@ export function Login() {
           <label>Почта<input name="email" type="email" required /></label>
           <label>Пароль<input name="password" type="password" minLength={8} required /></label>
           <button className="btn">Войти</button>
-          <Link to="/register">Нет аккаунта? Зарегистрироваться</Link>
+          <Link state={state} to="/register">Нет аккаунта? Зарегистрироваться</Link>
         </form>
       </main>
     </>

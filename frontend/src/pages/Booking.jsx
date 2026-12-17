@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { CarImage } from "../components/CarImage"
+import { useState } from "react"
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Header } from "../components/Header"
 import { PageState } from "../components/PageState"
-import { api, carImage, carName, daysBetween, formatDate, formatPrice, translateError } from "../api"
+import { api, carName, daysBetween, formatDate, formatPrice, translateError } from "../api"
 import { useCar } from "../hooks/useCar"
-
-const office = "Москва, проспект Вернадского, 78"
+import { bookingError, extraCost, rentalDetails, useExtras } from "../extras"
+import { office } from "../places"
+import { payRental } from "../payment"
 
 function paymentError(err) {
   const text = {
+    "Extra not found": "Услуга больше недоступна. Проверьте выбор.",
     "Internal server error": "Оплата на сервере не настроена",
     "Payment service unavailable": "Сервис оплаты не запущен",
     "Payment service timeout": "Сервис оплаты не ответил",
@@ -30,75 +33,56 @@ function paymentError(err) {
 export function Booking() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const { car, loading, error } = useCar(id)
+  const { car, periods, loading, error, checking, availabilityError } = useCar(id)
   const [sending, setSending] = useState(false)
   const [payError, setPayError] = useState("")
-  const [rentalId, setRentalId] = useState(null)
-  const [extras, setExtras] = useState([])
+  const [rental, setRental] = useState(null)
+  const [changed, setChanged] = useState(false)
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const { extras, loading: fetching, error: extrasError, retry } = useExtras()
   const start = params.get("start") || ""
   const end = params.get("end") || ""
-  const delivery = params.get("delivery") === "1"
-  const returnHome = params.get("return") === "1"
-  const place = params.get("place") || ""
-  const time = params.get("time") || ""
-  const returnPlace = params.get("returnPlace") || ""
-  const returnTime = params.get("returnTime") || ""
-  const extraIds = (params.get("extras") || "").split(",").filter(Boolean).map(Number)
-  const user = JSON.parse(localStorage.getItem("vela-user") || "null")
+  const picked = (params.get("extras") || "").split(",").filter(Boolean).map(Number)
+  const places = state?.places || {}
   const days = start && end ? daysBetween(start, end) : 0
-  const where = delivery && place ? place + (time ? ", к " + time : "") : office
-  const back = returnHome && returnPlace ? returnPlace + (returnTime ? ", к " + returnTime : "") : office
-  const chosen = extras.filter((item) => extraIds.includes(item.extra_id))
-
-  useEffect(() => {
-    api("/extras").then((list) => setExtras(Array.isArray(list) ? list : [])).catch(() => setExtras([]))
-  }, [])
+  const services = rentalDetails(extras, picked, places, days)
+  const user = JSON.parse(localStorage.getItem("vela-user") || "null")
+  const draft = { start, end, picked, places }
+  const estimate = (car?.price_per_day || 0) * days + services.total
+  const unavailable = availabilityError ? "Не удалось проверить доступность автомобиля" : bookingError(car, periods, start, end)
+  const waiting = !rental && (checking || (picked.length > 0 && fetching))
+  const invalid = !rental && (unavailable || (picked.length > 0 && (extrasError || services.error)))
+  const details = rental || services.fields
+  const selected = rental?.extras || services.selected
+  const total = rental?.total_price ?? estimate
+  const rent = total - selected.reduce((sum, item) => sum + extraCost(item, days), 0)
 
   async function onSubmit(event) {
     event.preventDefault()
-    if (!start || !end || days < 1) return
+    if (sending || waiting || invalid || !(days > 0)) return
     setPayError("")
     setSending(true)
-    let currentId = rentalId
-    if (!currentId) {
-      try {
-        const body = {
-          car_id: Number(car.car_id),
+    let current = rental
+    try {
+      if (!current) {
+        current = await api("/rentals", "POST", {
+          car_id: car.car_id,
           start_date: start,
           end_date: end,
+          ...services.fields,
+        })
+        setRental(current)
+        if (current.total_price !== estimate) {
+          setChanged(true)
+          return
         }
-        if (extraIds.length) body.extras = extraIds
-        if (delivery && place) {
-          body.delivery_address = place
-          body.delivery_time = time || "10:00:00"
-        }
-        if (returnHome && returnPlace) {
-          body.return_address = returnPlace
-          body.return_time = returnTime || "19:00:00"
-        }
-        const rental = await api("/rentals", "POST", body)
-        currentId = rental.rental_id
-        setRentalId(currentId)
-      } catch (err) {
-        setSending(false)
-        setPayError(paymentError(err))
-        return
       }
-    }
-    try {
-      const payment = await api("/payments", "POST", { rental_id: currentId })
-      if (payment?.confirmation_url) {
-        window.location.href = payment.confirmation_url
-        return
-      }
-      if (payment?.status === "succeeded") {
-        window.location.href = "/payment/return"
-        return
-      }
-      throw new Error("Ссылка ЮKassa не пришла. Проверьте, что сервис оплаты запущен")
+      await payRental(current.rental_id, navigate)
     } catch (err) {
+      setPayError((current ? "Заявка VELA-" + current.rental_id + " создана. " : "") + paymentError(err))
+    } finally {
       setSending(false)
-      setPayError("Заявка VELA-" + currentId + " создана, но страница оплаты не открылась: " + paymentError(err))
     }
   }
 
@@ -108,10 +92,10 @@ export function Booking() {
         <>
           <Header />
           <main className="page">
-            <p className="eyebrow"><Link to={"/cars/" + car.car_id}>Автомобиль</Link> / Заявка</p>
+            <p className="eyebrow"><Link state={rental ? null : draft} to={"/cars/" + car.car_id}>Автомобиль</Link> / Заявка</p>
             <h1>Проверьте заявку</h1>
             <p className="lead">Даты уже выбраны. Здесь только проверка перед оплатой, календарь больше не меняется.</p>
-            {!start || !end ? (
+            {!start || !end || !(days > 0) ? (
               <article className="panel">
                 <h2>Даты не выбраны</h2>
                 <p>Вернитесь к машине и отметьте срок в календаре.</p>
@@ -120,7 +104,7 @@ export function Booking() {
             ) : (
               <section className="confirm">
                 <article className="panel">
-                  <img className="confirm-photo" src={carImage(car)} alt={carName(car)} />
+                  <CarImage className="confirm-photo" car={car} />
                   <h2>{carName(car)}</h2>
                   <p className="spec">{[car.year, car.license_plate, car.rental_class_name].filter(Boolean).join(" · ")}</p>
                   <p>{car.description || "Конкретный автомобиль, не класс на выбор."}</p>
@@ -129,7 +113,7 @@ export function Booking() {
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
-                  <p className="price">{formatPrice(car.price_per_day)} / сутки</p>
+                  <p className="price">{formatPrice(rent / days)} / сутки</p>
                 </article>
 
                 <form className="panel" onSubmit={onSubmit}>
@@ -138,20 +122,32 @@ export function Booking() {
                     <div><dt>Получение</dt><dd>{formatDate(start)}</dd></div>
                     <div><dt>Возврат</dt><dd>{formatDate(end)}</dd></div>
                     <div><dt>Срок</dt><dd>{days} сут.</dd></div>
-                    <div><dt>Место получения</dt><dd>{where}</dd></div>
-                    <div><dt>Место возврата</dt><dd>{back}</dd></div>
+                    <div><dt>Место получения</dt><dd>{details.delivery_address ? details.delivery_address + " · " + details.delivery_time.slice(0, 5) : office.address}</dd></div>
+                    <div><dt>Место возврата</dt><dd>{details.return_address ? details.return_address + " · " + details.return_time.slice(0, 5) : office.address}</dd></div>
                     <div><dt>Водитель</dt><dd>{[user?.name, user?.surname].filter(Boolean).join(" ") || "Не указан"}</dd></div>
                     <div><dt>Телефон</dt><dd>{user?.phone || "Не указан"}</dd></div>
-                    {chosen.map((item) => (
-                      <div key={item.extra_id}><dt>{item.name}</dt><dd>{formatPrice(item.price)}{item.pricing_type === "per_day" ? " / сутки" : ""}</dd></div>
+                    <div><dt>Аренда</dt><dd>{formatPrice(rent)}</dd></div>
+                    {selected.map((item) => (
+                      <div key={item.extra_id}>
+                        <dt>{item.name}{item.pricing_type === "per_day" ? " × " + days : ""}</dt>
+                        <dd>{formatPrice(extraCost(item, days))}</dd>
+                      </div>
                     ))}
-                    <div><dt>Аренда</dt><dd>{formatPrice((car.price_per_day || 0) * days)}</dd></div>
-                    <div className="confirm-total"><dt>К оплате</dt><dd>{formatPrice((car.price_per_day || 0) * days)}</dd></div>
+                    <div className="confirm-total"><dt>К оплате</dt><dd>{waiting || invalid ? "—" : formatPrice(total)}</dd></div>
                   </dl>
-                  <p className="spec">Сумму считает сервер. Кнопка открывает оплату ЮKassa. Если ссылка не пришла, сервис оплаты не запущен.</p>
+                  <p className="spec">{rental ? "Заявка VELA-" + rental.rental_id + " создана." : "Итог проверит сервер. После создания заявки на оплату есть 15 минут."}</p>
+                  {changed && <p role="alert">Стоимость изменилась. Проверьте сумму перед оплатой.</p>}
+                  {waiting && <p>Проверяем заявку…</p>}
+                  {invalid && !waiting && (unavailable ? <p className="error">{unavailable}</p> : extrasError ? (
+                    <button className="btn btn-ghost" type="button" onClick={retry}>Загрузить услуги ещё раз</button>
+                  ) : <p className="error">{services.error}</p>)}
                   {payError && <p className="error">{payError}</p>}
-                  <button className="btn" disabled={sending}>{sending ? "Открываем оплату…" : rentalId ? "Повторить оплату" : "Подтвердить и оплатить"}</button>
-                  <p><Link to={"/cars/" + car.car_id}>Изменить даты</Link></p>
+                  <button className="btn" disabled={sending || waiting || Boolean(invalid)}>
+                    {sending ? "Открываем оплату…" : rental ? (changed ? "Оплатить" : "Повторить оплату") : "Подтвердить и оплатить"}
+                  </button>
+                  {rental ? <p><Link to="/account">В кабинет</Link></p> : (
+                    <p><Link to={"/cars/" + car.car_id} state={draft}>Изменить даты и услуги</Link></p>
+                  )}
                 </form>
               </section>
             )}

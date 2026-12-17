@@ -695,9 +695,16 @@ button.btn.btn-ghost:hover {
 
   .header .header-inner,
   .header .page.header-inner {
-    height: 48px;
-    padding: 0;
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 0;
   }
+  .header-left, .header-right, .header nav { gap: 12px; flex-wrap: wrap; }
+  .header-right { margin-left: auto; }
+  .header .phone { white-space: nowrap; }
+  .header .user-name { overflow-wrap: anywhere; }
 }
 
 .filters-side > button.btn {
@@ -1781,7 +1788,7 @@ button.btn.btn-ghost:hover {
 .confirm-total dd { font-size: 20px; font-weight: 700; }
 
 @media (max-width: 800px) {
-  .confirm { grid-template-columns: 1fr; }
+  .confirm { grid-template-columns: minmax(0, 1fr); }
 }
 
 .admin-grid {
@@ -1831,4 +1838,96 @@ button.btn.btn-ghost:hover {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
+}
+
+.book-card .btn:disabled,
+.place-picker .btn:disabled,
+.confirm .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.book-card { min-width: 0; }
+.book-extras .extra { gap: 12px; }
+.breakdown span:last-child { white-space: nowrap; }
+.place-edit {
+  border: 0;
+  background: none;
+  color: #505b32;
+  padding: 10px 0;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+body:has(.place-picker[open]) { overflow: hidden; }
+
+.place-picker {
+  width: min(660px, calc(100% - 32px));
+  max-width: none;
+  max-height: 92dvh;
+  box-sizing: border-box;
+  background: #fff;
+  color: #171717;
+  border: 1px solid #e6e2dc;
+  border-radius: 18px;
+  padding: 22px;
+}
+
+.place-picker::backdrop { background: rgba(23, 23, 23, 0.48); }
+.place-heading, .place-actions, .place-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.place-heading h2 { margin: 0; }
+.place-heading button {
+  background: #f7f6f3;
+  color: #171717;
+  border: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+.place-picker .spec { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.place-search input, .place-actions select {
+  border: 1px solid #e6e2dc;
+  border-radius: 10px;
+  padding: 11px 12px;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  background: #fff;
+}
+.place-options { max-height: 138px; overflow: auto; }
+.place-options button {
+  background: #fff;
+  color: #171717;
+  border: 0;
+  border-bottom: 1px solid #e6e2dc;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  cursor: pointer;
+}
+.place-options button:hover { background: #f7f6f3; }
+.place-map {
+  height: clamp(240px, 42dvh, 410px);
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.place-picker .place-map { cursor: crosshair; }
+.place-actions { align-items: end; margin-top: 12px; }
+.confirm-rows dd { overflow-wrap: anywhere; }
+.confirm-rows dt { flex-shrink: 0; max-width: 55%; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .place-picker { padding: 14px; }
+  .place-heading h2 { font-size: 18px; }
+  .place-actions { flex-wrap: wrap; }
+  .place-actions .btn { flex: 1; }
 }
