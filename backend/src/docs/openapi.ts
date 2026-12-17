@@ -563,7 +563,12 @@ export const openapiDocument = {
         '/auth/me': {
             get: endpoint({
                 tag: 'Auth', summary: 'Данные текущего пользователя', security: 'cookieAuth',
-                response: schemaRef('User'), errors: [401, 404]
+                response: { allOf: [schemaRef('User'), objectOf({
+                    can_use_rental_demo: {
+                        type: 'boolean',
+                        description: 'Демодействия с арендой доступны только администратору вне production при RENTAL_DEMO_MODE=true.'
+                    }
+                }, ['can_use_rental_demo'])] }, errors: [401, 404]
             })
         },
         '/auth/refresh': {

@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { lazy, Suspense, useEffect } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { Footer } from "./components/Footer"
 import { Home } from "./pages/Home"
@@ -8,10 +8,11 @@ import { Car } from "./pages/Car"
 import { Booking } from "./pages/Booking"
 import { Done } from "./pages/Done"
 import { Account } from "./pages/Account"
-import { Admin } from "./pages/Admin"
 import { readUser } from "./api"
 import { Contacts } from "./pages/Contacts"
 import { PaymentReturn } from "./pages/PaymentReturn"
+
+const Admin = lazy(() => import("./pages/Admin"))
 
 function ProtectedRoute({ children }) {
   const user = readUser()
@@ -43,7 +44,9 @@ export default function App() {
         <Route path="/booking/:id" element={<ProtectedRoute><Booking /></ProtectedRoute>} />
         <Route path="/done" element={<Done />} />
         <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
-        <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
+        <Route path="/admin/*" element={<ProtectedRoute>
+          <Suspense fallback={<main className="page">Загрузка панели…</main>}><Admin /></Suspense>
+        </ProtectedRoute>} />
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/payment/return" element={<ProtectedRoute><PaymentReturn /></ProtectedRoute>} />
       </Routes>

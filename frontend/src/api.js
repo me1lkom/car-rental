@@ -11,6 +11,7 @@ async function request(path, method, body) {
     credentials: "include",
     ...(body === undefined
       ? {}
+      : body instanceof FormData ? { body }
       : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   })
   if (response.status === 204) return { response, payload: null }
@@ -36,13 +37,13 @@ export async function api(path, method = "GET", body, canRefresh = true) {
   if (response.status === 401 && canRefresh && !isAuthPath(path)) {
     try {
       await refreshOnce()
-      return api(path, method, body, false)
     } catch {
       clearUser()
       const error = new Error("Сессия истекла")
       error.status = 401
       throw error
     }
+    return api(path, method, body, false)
   }
   if (!response.ok) {
     const error = new Error(payload?.error || "Ошибка запроса")
@@ -119,6 +120,16 @@ export function canManage(user) {
 }
 
 const ERROR_MAP = {
+  "Car photo limit exceeded": "В галерее может быть до 10 фотографий. Проверьте свободные места.",
+  "Photo list changed or incomplete": "Галерея изменилась. Проверьте новый порядок.",
+  "Photo not found": "Фотография уже удалена.",
+  "Invalid photo type": "Выберите файл JPEG, PNG или WebP.",
+  "Invalid, animated or oversized image": "Проверьте файл. Нужен снимок без анимации до 32 мегапикселей.",
+  "Photo storage unavailable": "Хранилище фотографий недоступно. Попробуйте позже.",
+  "Photo processing busy": "Сервер обрабатывает другие фотографии. Повторите через несколько секунд.",
+  "Multipart limit exceeded": "До 10 фотографий по 10 МБ каждая.",
+  "File too large": "Размер фотографии превышает 10 МБ.",
+  "Extra not found": "Услуга больше недоступна. Проверьте выбор",
   "Selected start date before now": "Дата начала не может быть в прошлом",
   "Selected dates are unavailable": "Эти даты уже заняты",
   "Car unavailable": "Машина сейчас недоступна",

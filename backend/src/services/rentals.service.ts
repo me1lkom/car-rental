@@ -1,3 +1,4 @@
+import { canUseRentalDemo } from '../utils/rental-demo.js';
 import { hasReview } from '../repositories/reviews.repository.js';
 import {
     getRentals as getRentalsRepository,
@@ -223,8 +224,7 @@ async function changeRentalStatus(
         const early = (status === 'active' || status === 'completed') && before.start_date > todayInMoscow();
         const cancelActive = status === 'cancelled' && before.status_code === 'active';
         const demoOverride = early || cancelActive;
-        if (demoOverride && !(ctx.actor_role === 'admin' && process.env.RENTAL_DEMO_MODE === 'true'
-            && process.env.NODE_ENV !== 'production')) {
+        if (demoOverride && !canUseRentalDemo(ctx.actor_role)) {
             return { ok: false, reason: 'INVALID_RENTAL_STATUS' } as const;
         }
 
